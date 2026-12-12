@@ -1,0 +1,19 @@
+# local state: never commit these (router passwords, tokens, traffic history)
+config.json
+notify.json
+mkint.db
+mkint.db-wal
+mkint.db-shm
+data/
+profiles.yaml
+
+# python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# editors and OS
+.idea/
+.vscode/
+.DS_Store
