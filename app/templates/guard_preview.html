@@ -1,0 +1,24 @@
+{% extends "base.html" %}{% from "_ui.html" import head, alert, cmdbox, steps %}
+{% block title %}Build guards · MikroTik Intelligence{% endblock %}{% block body %}
+{{ head('Build guards: ' ~ (names.values() | join(', ')), 'Each new connection to the service moves the source one step up on staged address lists. The last step puts it on a ban list, and a rule drops banned sources. All rules are created disabled and placed at the top of the chain (after the established and related rules), so they see the connections first.') }}
+{{ steps(2) }}
+{% if err %}{% call alert('danger') %}{{ err }}{% endcall %}{% endif %}
+{% if skipped %}{% call alert('info') %}Already guarded on the router and left out: {{ skipped | join(', ') }}. Remove their guard first if you want to change it.{% endcall %}{% endif %}
+{% include "_table.html" %}
+<form method="post" action="/guard/preview">{% for i in ids %}<input type="hidden" name="ids" value="{{ i }}">{% endfor %}
+<div class="card"><div class="card-h">Options</div><div class="card-b"><div class="src">
+<label>Ban after this many new connections<input type="text" name="n" value="{{ n }}" size="3" inputmode="numeric"></label>
+<label>within<select name="window">{% for v, l in window_times %}<option value="{{ v }}" {{ 'selected' if v == window }}>{{ l }}</option>{% endfor %}</select></label>
+<label>Ban for<select name="ban">{% for v, l in ban_times %}<option value="{{ v }}" {{ 'selected' if v == ban }}>{{ l }}</option>{% endfor %}</select></label>
+<label>Sources<select name="side"><option value="both" {{ 'selected' if side == 'both' }}>Internet and inside</option><option value="wan" {{ 'selected' if side == 'wan' }}>Internet only (WAN)</option><option value="lan" {{ 'selected' if side == 'lan' }}>Inside only (LAN)</option></select></label>
+<label>WAN interface list<input type="text" name="wan" value="{{ wan }}" size="12"></label><label>LAN interface list<input type="text" name="lan" value="{{ lan }}" size="12"></label>
+<label style="display:flex;align-items:center;gap:6px;height:30px"><input type="checkbox" name="where" value="router" {{ 'checked' if 'router' in where }}> Services on the router</label>
+<label style="display:flex;align-items:center;gap:6px;height:30px"><input type="checkbox" name="where" value="forward" {{ 'checked' if 'forward' in where }}> Services behind the router</label>
+<small class="muted" style="flex-basis:100%">The interface list names are only used when you choose Internet only or Inside only.{% if ifaces %} Lists on the router: {{ ifaces | join(', ') }}.{% endif %} UDP services see one &quot;connection&quot; per exchange, so allow more attempts for them. Trusted addresses (on the Attack protection page) are never counted.</small></div></div></div>
+<h2 class="sec">Rules to add ({{ new_rules | length }})</h2>
+<div class="card"><div class="scroll"><table class="datagrid" data-page="25"><thead><tr><th>Rule</th><th>Comment</th></tr></thead><tbody>
+{% for r in new_rules %}<tr><td>{{ r.action }} in {{ r.chain }} {{ r.protocol }}/{{ r['dst-port'] }}{% if r['connection-state'] %} new{% endif %}{% if r['src-address-list'] %} from list {{ r['src-address-list'] }}{% endif %}{% if r['address-list'] %} → list {{ r['address-list'] }} for {{ r['address-list-timeout'] }}{% endif %}{% if r['in-interface-list'] %} on {{ r['in-interface-list'] }}{% endif %}</td><td class="w mono">{{ r.comment }}</td></tr>{% endfor %}
+</tbody></table></div></div>
+{% if entries %}<p class="sub">Trusted list <code>mkint-trusted</code>: {{ entries | length }} address(es).</p>{% endif %}
+{{ cmdbox(commands, 'grd') }}
+<button class="btn">Update preview</button> <button class="btn btn-primary" formaction="/guard/apply" {{ 'disabled' if err }}>Add to router (disabled)</button> <a class="btn" href="/guard">Cancel</a></form>{% endblock %}

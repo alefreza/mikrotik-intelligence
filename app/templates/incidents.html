@@ -1,0 +1,13 @@
+{% extends "base.html" %}{% from "_ui.html" import head, label, empty, ipn %}
+{% block title %}Incidents · MikroTik Intelligence{% endblock %}{% block body %}
+{{ head('Incidents', 'Findings about the same address that happen close together are grouped into one incident, with the likely stage of an attack (MITRE ATT&CK, indicative). Open an incident to see its timeline and what to do.') }}
+<nav class="tabs" aria-label="Subject">{% for k, l in (('internal', 'Internal devices'), ('external', 'External sources'), ('all', 'All')) %}<a class="{{ 'active' if scope == k }}" href="/incidents?scope={{ k }}&state={{ state }}&days={{ days }}">{{ l }}<small>{{ counts[k] }}</small></a>{% endfor %}</nav>
+<form method="get" action="/incidents" class="fl"><input type="hidden" name="scope" value="{{ scope }}">
+<label>Status<select name="state" onchange="this.form.requestSubmit()">{% for v, l in (('open', 'Open'), ('closed', 'Closed'), ('all', 'All')) %}<option value="{{ v }}" {{ 'selected' if v == state }}>{{ l }}</option>{% endfor %}</select></label>
+<label>Period<select name="days" onchange="this.form.requestSubmit()">{% for v, l in ((7, 'Last 7 days'), (30, 'Last 30 days'), (90, 'Last 90 days')) %}<option value="{{ v }}" {{ 'selected' if v == days }}>{{ l }}</option>{% endfor %}</select></label><button class="btn">Update</button></form>
+{% if not rows %}{{ empty('No incidents here', 'Nothing matches this selection. External sources are listed separately because the Internet is noisy: internal devices are the ones to look at first.') }}
+{% else %}<div class="card"><div class="scroll"><table class="datagrid"><thead><tr><th>Severity</th><th>Subject</th><th>What happened</th><th>Attack stages</th><th>Findings</th><th>First seen</th><th>Last seen</th><th data-nosort></th></tr></thead><tbody>
+{% for i in rows %}<tr><td data-v="{{ i.rank }}">{{ label('danger' if i.sev in ('Critical', 'High') else 'warning' if i.sev == 'Medium' else 'gray', i.sev) }}</td><td>{{ ipn(i.ip) }}</td><td class="w">{{ i.title }}</td>
+<td class="w">{% for t, n in i.tactics %}{{ label('gray', n) }} {% endfor %}</td><td>{{ i.events | length }}</td><td data-v="{{ i.first }}">{{ i.first | ago }}</td><td data-v="{{ i.last }}">{{ i.last | ago }}</td>
+<td><a class="btn btn-sm" href="/incident?ip={{ i.ip }}&first={{ i.first }}">Details</a></td></tr>{% endfor %}
+</tbody></table></div></div>{% endif %}{% endblock %}

@@ -1,0 +1,16 @@
+{% extends "base.html" %}{% from "_ui.html" import head, alert, cmdbox, steps %}
+{% block title %}Review rules · MikroTik Intelligence{% endblock %}{% block body %}
+{{ head('Review suggested rules') }}
+{{ steps(2) }}
+{% if not items %}{% call alert('info') %}None of the selected sources is in the data any more. <a href="/suggestions">Back to suggestions</a>{% endcall %}
+{% else %}<p class="sub">Existing router rules come first; highlighted rows mark where the new drop rules are inserted. All new rules start disabled.</p>
+{% if missing %}{% call alert('warning') %}No suitable position found in chain {{ missing | join(', ') }}. Those rules would be added at the end of the chain and may never match.{% endcall %}{% endif %}
+{% include "_table.html" %}
+<h2 class="sec">Rules to add</h2>
+<div class="card"><div class="scroll"><table class="datagrid" data-page="0"><thead><tr><th>Rule</th><th>Comment</th></tr></thead><tbody>
+{% for s in items %}{% for r in s.rules %}<tr><td>drop in {{ r.chain }} from {{ r['src-address'] }}</td><td class="w mono">{{ r.comment }}</td></tr>{% endfor %}{% endfor %}
+</tbody></table></div></div>
+{{ cmdbox(commands, "sug") }}
+<form method="post" action="/suggest/apply"><input type="hidden" name="win" value="{{ win }}">{% for s in items %}<input type="hidden" name="ids" value="{{ s.id }}">{% endfor %}
+<button class="btn btn-primary">Add rules (disabled)</button> <a class="btn" href="/suggestions?win={{ win }}">Cancel</a></form>
+{% endif %}{% endblock %}

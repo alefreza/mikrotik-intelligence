@@ -1,0 +1,74 @@
+<script>
+(function(){
+const $=(s,r)=>(r||document).querySelector(s),$$=(s,r)=>[...(r||document).querySelectorAll(s)];
+const busy=()=>document.body.classList.add('busy');
+window.addEventListener('pageshow',()=>document.body.classList.remove('busy'));
+const burger=$('#burger'),side=$('#sidenav');
+if(burger&&side){
+ const setDrawer=open=>{side.classList.toggle('open',open);burger.setAttribute('aria-expanded',String(open));};
+ burger.addEventListener('click',()=>setDrawer(!side.classList.contains('open')));
+ document.addEventListener('keydown',e=>{if(e.key==='Escape')setDrawer(false)});
+ document.addEventListener('click',e=>{if(side.classList.contains('open')&&!side.contains(e.target)&&!burger.contains(e.target))setDrawer(false)});
+}
+const store=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch(e){return null}};
+$$('.grp').forEach(g=>{const h=$('.grp-h',g),k='nav:'+h.textContent.trim();
+ if(store(k)==='0'&&!$('a.active',g))g.classList.add('collapsed');h.setAttribute('aria-expanded',!g.classList.contains('collapsed'));
+ h.title=$('span',h)?.textContent.trim()||'Navigation section';
+ const t=()=>{if(side&&side.classList.contains('mini'))return;const c=g.classList.toggle('collapsed');h.setAttribute('aria-expanded',String(!c));store(k,c?'0':'1')};
+ h.addEventListener('click',t);h.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();t()}})});
+const mini=$('#collapse');if(mini&&side){
+ if(store('nav:mini')==='1')side.classList.add('mini');
+ const sync=()=>{const compact=side.classList.contains('mini');mini.setAttribute('aria-pressed',String(compact));mini.title=compact?'Expand menu':'Collapse menu';};
+ sync();
+ mini.addEventListener('click',()=>{side.classList.toggle('mini');store('nav:mini',side.classList.contains('mini')?'1':'0');sync()});
+}
+const dlg=$('#dlg');
+function ask(msg,ok){if(!dlg||!dlg.showModal){if(confirm(msg))ok();return}
+ $('#dlg-m').textContent=msg;dlg.showModal();const yes=$('#dlg-yes'),no=$('#dlg-no');
+ const done=()=>{dlg.close();yes.onclick=no.onclick=null};yes.onclick=()=>{done();ok()};no.onclick=done}
+document.addEventListener('submit',e=>{const f=e.target,m=f.dataset&&f.dataset.confirm;
+ if(m&&!f.dataset.ok){e.preventDefault();ask(m,()=>{f.dataset.ok='1';busy();f.submit()});return}busy()});
+document.addEventListener('click',e=>{const a=e.target.closest('a[href]');
+ if(a&&!a.target&&!a.hasAttribute('download')&&a.origin===location.origin&&!e.ctrlKey&&!e.metaKey&&a.getAttribute('href')[0]!=='#')busy()});
+$$('form').forEach(f=>{const b=$('[data-needs-selection]',f);if(!b)return;
+ const upd=()=>{b.disabled=!$('input[type=checkbox][name]:checked',f)};f.addEventListener('change',upd);upd()});
+$$('select[data-mode]').forEach(sel=>{const l=$('.listname',sel.closest('.src'));const u=()=>{l.hidden=sel.value!=='list'};sel.addEventListener('change',u);u()});
+$$('[data-copy]').forEach(b=>b.addEventListener('click',async()=>{const el=$(b.dataset.copy),o=b.textContent;
+ try{await navigator.clipboard.writeText(el.textContent)}catch(e){const r=document.createRange();r.selectNodeContents(el);const s=getSelection();s.removeAllRanges();s.addRange(r);document.execCommand('copy');s.removeAllRanges()}
+ b.textContent='Copied';setTimeout(()=>b.textContent=o,1500)}));
+const ipnum=s=>{const m=s.match(/^(\d+)\.(\d+)\.(\d+)\.(\d+)/);return m?((+m[1]*256+ +m[2])*256+ +m[3])*256+ +m[4]:null};
+const val=(r,i)=>{const c=r.cells[i];if(!c)return'';const s=(c.dataset.v!==undefined?c.dataset.v:c.textContent).trim();
+ const ip=ipnum(s);if(ip!==null)return ip;const n=parseFloat(s.replace(/,/g,''));return isNaN(n)?s.toLowerCase():n};
+const cmp=(a,b)=>typeof a===typeof b?(a<b?-1:a>b?1:0):(typeof a==='number'?-1:1);
+$$('table.datagrid').forEach(t=>{
+ const body=t.tBodies[0],head=t.tHead&&t.tHead.rows[0];if(!body||!head)return;
+ const all=[...body.rows],card=t.closest('.card'),scroll=t.parentElement,checks=!!$('input[type=checkbox]',t);
+ let size=t.dataset.page===undefined?25:+t.dataset.page,page=0,q='',col=-1,dir=1;
+ const bar=document.createElement('div');bar.className='dg-bar';
+ bar.innerHTML='<label class="dg-search"><svg class="ic"><use href="#i-search"/></svg><input type="text" placeholder="Filter" aria-label="Filter table"></label><span class="sp"></span><span class="sel"></span>';
+ if(all.length>5||checks)card.insertBefore(bar,scroll);
+ const foot=document.createElement('div');foot.className='dg-foot';card.appendChild(foot);
+ foot.innerHTML=(size?'<label>Rows per page <select aria-label="Rows per page">'+[10,25,50,100].map(n=>'<option'+(n===size?' selected':'')+'>'+n+'</option>').join('')+'</select></label>':'')+'<span class="info"></span>'+(size?'<button type="button" class="btn btn-sm" data-p="-1" aria-label="Previous page">&lsaquo;</button><button type="button" class="btn btn-sm" data-p="1" aria-label="Next page">&rsaquo;</button>':'');
+ if(t.dataset.sort!=='off')[...head.cells].forEach((th,i)=>{
+  if(th.hasAttribute('data-nosort')||$('input',th)||!th.textContent.trim())return;
+  const b=document.createElement('button');b.type='button';b.textContent=th.textContent;th.textContent='';th.appendChild(b);th.setAttribute('aria-sort','none');
+  b.onclick=()=>{dir=col===i?-dir:1;col=i;[...head.cells].forEach(x=>x.hasAttribute('aria-sort')&&x.setAttribute('aria-sort','none'));th.setAttribute('aria-sort',dir>0?'ascending':'descending');page=0;render()}});
+ function render(){
+  let rows=all.filter(r=>r.dataset.keep!==undefined||!q||r.textContent.toLowerCase().includes(q));
+  if(col>=0)rows=rows.sort((a,b)=>cmp(val(a,col),val(b,col))*dir);
+  const total=rows.length,pages=size?Math.max(1,Math.ceil(total/size)):1;page=Math.min(page,pages-1);
+  const view=size?rows.slice(page*size,page*size+size):rows;
+  all.forEach(r=>r.hidden=true);view.forEach(r=>{r.hidden=false;body.appendChild(r)});
+  $('.info',foot).textContent=size?(total?(page*size+1)+'\u2013'+Math.min(total,page*size+size)+' of '+total:'No matching rows'):total+' rows';
+  $$('[data-p]',foot).forEach(b=>b.disabled=(+b.dataset.p<0?page===0:page>=pages-1));
+  const n=$$('tbody input[type=checkbox]:checked',t).length;$('.sel',bar).textContent=checks&&n?n+' selected':''}
+ $('input',bar).oninput=e=>{q=e.target.value.trim().toLowerCase();page=0;render()};
+ foot.addEventListener('click',e=>{const b=e.target.closest('[data-p]');if(b){page+=+b.dataset.p;render()}});
+ const ps=$('select',foot);if(ps)ps.onchange=()=>{size=+ps.value;page=0;render()};
+ const sa=$('thead input[type=checkbox]',t);
+ if(sa)sa.onchange=()=>{
+  all.filter(r=>r.dataset.keep===undefined&&(!q||r.textContent.toLowerCase().includes(q))).forEach(r=>{const c=$('input[type=checkbox]',r);if(c)c.checked=sa.checked});
+  t.dispatchEvent(new Event('change',{bubbles:true}));render()};
+ t.addEventListener('change',()=>render());render()});
+})();
+</script>

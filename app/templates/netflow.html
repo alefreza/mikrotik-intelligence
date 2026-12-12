@@ -1,0 +1,41 @@
+{% extends "base.html" %}{% from "_ui.html" import head, alert, label, empty, ipn %}
+{% block title %}NetFlow · MikroTik Intelligence{% endblock %}{% block body %}
+{{ head('NetFlow (data volume)', 'The router can export every connection it handles (MikroTik Traffic Flow, NetFlow v5/v9 or IPFIX). That adds real byte counts and catches short connections the 60-second snapshots miss. Optional: everything else works without it.') }}
+{% if err %}{% call alert('danger') %}{{ err }}{% endcall %}{% endif %}{% if msg %}{% call alert('success') %}{{ msg }}{% endcall %}{% endif %}
+{% if nf.err %}{% call alert('danger') %}{{ nf.err }}{% endcall %}{% endif %}
+<div class="card"><div class="card-h">Receiver {{ label('success', 'listening on UDP ' ~ nf.port) if nf.on else label('gray', 'off') }}</div><div class="card-b">
+<form method="post" action="/netflow/settings" class="fl">
+<label class="chk" style="height:34px"><input type="checkbox" name="enabled" value="1" {{ 'checked' if s.nf_enabled == '1' }}> <span>Receive flow data</span></label>
+<label>UDP port<input type="number" name="port" value="{{ s.nf_port }}" min="1024" max="65535"></label>
+<label>Also accept from (optional)<input type="text" name="allow" value="{{ s.nf_allow }}" placeholder="addresses, separated by commas" size="36"></label>
+<button class="btn btn-primary">Save</button></form>
+<p class="muted" style="margin:8px 0 0">Packets are accepted only from the router and the addresses listed here. UDP can be forged, so also allow the port only from the router in this server&#39;s firewall (for example <span class="mono">ufw allow from &lt;router&gt; to any port {{ s.nf_port }} proto udp</span>).</p>
+{% if nf.rejected %}{% call alert('warning') %}Packets arrived from addresses that are not allowed: {% for ip, n in nf.rejected.items() %}<form class="i" method="post" action="/netflow/allow"><input type="hidden" name="ip" value="{{ ip }}"><span class="mono">{{ ip }}</span> ({{ n }}) <button class="btn btn-sm">Allow</button></form> {% endfor %}<br><small>A router often exports from a different address than the one used for the API. Allow it only if it is your router.</small>{% endcall %}{% endif %}
+{% if nf.on %}<p class="muted" style="margin:8px 0 0">Since start: {{ nf.packets }} packets ({{ nf.versions | dictsort | map('join', ': ') | join(', ') if nf.versions else 'none yet' }}), {{ nf.flows }} flows, {{ nf.bytes | hb }}.
+{% if nf.last %}Last packet {{ nf.last | ago }}.{% else %}No packet has arrived yet.{% endif %}
+{% if nf.bad or nf.dropped or nf.v6 or nf.no_template %}Skipped: {{ nf.bad }} unreadable, {{ nf.no_template }} waiting for a template, {{ nf.v6 }} IPv6, {{ nf.dropped }} dropped (memory limit).{% endif %}</p>{% endif %}
+</div></div>
+{% if s.nf_enabled == '1' %}
+{% if not info.ready %}{% call alert('warning') %}Learning: {{ '%.1f' | format(info.span_days) }} of {{ info.need }} days of flow data. Until then, the snapshot-based checks stay in charge and no data-volume findings are raised.{% endcall %}
+{% else %}{% call alert('success') %}Flow data covers {{ '%.1f' | format(info.span_days) }} days. First-use checks (new service, new internal peer) now use every flow, and unusual data volume is checked per device.{% endcall %}{% endif %}{% endif %}
+<div class="card"><div class="card-h">Set up the router</div><div class="card-b">
+<form method="get" action="/netflow" class="fl"><input type="hidden" name="hours" value="{{ hours }}">
+<label>Export format<select name="version" onchange="this.form.requestSubmit()"><option value="9" {{ 'selected' if version == '9' }}>NetFlow v9 (recommended)</option><option value="ipfix" {{ 'selected' if version == 'ipfix' }}>IPFIX</option><option value="5" {{ 'selected' if version == '5' }}>NetFlow v5</option></select></label></form>
+<pre class="mono" id="nf-commands">{{ commands }}</pre>
+<button type="button" class="btn btn-sm" data-copy="#nf-commands">Copy commands</button>
+<p class="muted" style="margin:8px 0 0">Server address as the router sees it: <strong class="mono">{{ server_ip }}</strong>. Replace <span class="mono">interfaces=all</span> with your LAN interfaces to avoid counting the same traffic twice. A short active timeout makes long transfers show up while they run.</p>
+</div></div>
+<nav class="tabs" aria-label="Time range">{% for h, l in windows %}<a class="{{ 'active' if hours == h }}" href="/netflow?hours={{ h }}&amp;version={{ version }}">{{ l }}</a>{% endfor %}</nav>
+{% if not devs %}{{ empty('No flow data yet', 'When the router exports flows to this server, the busiest devices, destinations and services appear here.') }}
+{% else %}
+<h2 class="sec">Devices by data volume (to and from the Internet)</h2>
+<div class="card"><div class="scroll"><table class="datagrid" data-page="0"><thead><tr><th>Device</th><th>Sent</th><th>Received</th><th>Flows</th></tr></thead><tbody>
+{% for ip, o, i, f in devs %}<tr><td>{{ ipn(ip) }}</td><td data-v="{{ o }}">{{ o | hb }}</td><td data-v="{{ i }}">{{ i | hb }}</td><td>{{ f }}</td></tr>{% endfor %}</tbody></table></div></div>
+<h2 class="sec">Internet destinations by data volume</h2>
+<div class="card"><div class="scroll"><table class="datagrid" data-page="0"><thead><tr><th>Address</th><th>Data</th><th>Flows</th></tr></thead><tbody>
+{% for ip, b, f in dests %}<tr><td>{{ ipn(ip) }}</td><td data-v="{{ b }}">{{ b | hb }}</td><td>{{ f }}</td></tr>{% endfor %}</tbody></table></div></div>
+<h2 class="sec">Services by data volume</h2>
+<div class="card"><div class="scroll"><table class="datagrid" data-page="0"><thead><tr><th>Service</th><th>Data</th><th>Flows</th></tr></thead><tbody>
+{% for proto, port, b, f in svcs %}<tr><td class="mono">{{ proto }}/{{ port }}</td><td data-v="{{ b }}">{{ b | hb }}</td><td>{{ f }}</td></tr>{% endfor %}</tbody></table></div></div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,97 @@
+{% extends "base.html" %}{% from "_ui.html" import head, alert, diagbox %}
+{% block title %}Router connection · MikroTik Intelligence<script>
+(function(){var t=document.getElementById('transport');if(!t)return;
+var port=document.getElementById('apiport'),fp=document.getElementById('fp-row'),note=document.getElementById('tls-note');
+t.addEventListener('change',function(){var plain=t.value==='plain';
+ if(port.value==='8728'||port.value==='8729')port.value=plain?'8728':'8729';
+ fp.hidden=t.value!=='pin';note.hidden=plain;});})();
+</script>
+{% endblock %}
+{% block body %}
+{{ head('Router connection', 'Enter your MikroTik details. The connection is tested before anything is saved.') }}
+{% if err %}{% call alert('warning' if (msg or fp_confirm) else 'danger') %}{{ err }}{% endcall %}{% endif %}
+{% if msg %}{% call alert('success') %}{{ msg }} <a href="/">Open the dashboard</a>{% endcall %}{% endif %}
+{{ diagbox(diag) }}
+
+<div class="card">
+  <div class="card-h">Connection details</div>
+  <div class="card-b"><form method="post" action="/setup" class="f">
+    <label>RouterOS version<select name="version"><option value="7" {{ 'selected' if cfg.get('version') == '7' }}>7.x</option><option value="6" {{ 'selected' if cfg.get('version') == '6' }}>6.x</option></select></label>
+    <label>Router IP address<input type="text" name="host" value="{{ cfg.get('host', '') }}" required></label>
+    {% set tmode = cfg.get('tls') or 'plain' %}
+    <label>Connection security<select name="transport" id="transport">{% for k, l in tls_labels.items() %}<option value="{{ k }}" {{ 'selected' if tmode == k }}>{{ l }}</option>{% endfor %}</select></label>
+    <p class="muted" id="tls-note" style="margin-top:-8px;max-width:420px" {{ 'hidden' if tmode == 'plain' }}>API-SSL encrypts the password and all data between this server and the router. The router needs a certificate on its api-ssl service: the commands under <em>API security recommendations</em> below create one. Pinning the fingerprint is the safest choice for the router's own certificate.</p>
+    <label>API port<input type="number" min="1" max="65535" name="port" id="apiport" value="{{ cfg.get('port', 8728) }}" inputmode="numeric" required></label>
+    <label id="fp-row" {{ 'hidden' if tmode != 'pin' }}>Certificate fingerprint (SHA-256)<input type="text" name="fingerprint" id="fp" class="mono" value="{{ cfg.get('tls_fp') | fp }}" autocomplete="off" spellcheck="false" placeholder="Leave empty: it is read from the router and shown for you to confirm"></label>
+    {% if fp_confirm %}<div class="alert alert-warning" role="alert"><svg class="ic"><use href="#i-lock"/></svg><div><strong>Certificate presented by {{ cfg.get('host') }}</strong><br><span class="mono" style="word-break:break-all">{{ cfg.get('tls_fp') | fp }}</span><br><small>Trust it only if it is identical to the fingerprint of the certificate on your router.</small></div></div>{% endif %}
+    <label>Username<input type="text" name="user" value="{{ cfg.get('user', '') }}" autocomplete="off" required></label>
+    <label>Password<input type="password" name="password" autocomplete="new-password" {{ 'required' if (not cfg.get('user') or need_password) else 'placeholder="Leave empty to keep the saved password"' | safe }}></label>
+    <details {{ "open" if cfg.get("can_write") is sameas false }}><summary>Separate account for adding rules (optional)</summary>
+      <p class="muted">Needed when the main account is read-only (a non-admin user without the write policy). It is used only to add, enable, disable or remove rules and address lists. Leave it empty if the main account can write; the connection test tells you.</p>
+      <label>Username<input type="text" name="wuser" value="{{ cfg.get('wuser', '') }}" autocomplete="off"></label>
+      <label>Password<input type="password" name="wpassword" autocomplete="new-password"></label>
+    </details>
+    <button class="btn btn-primary">{{ 'Trust this certificate, test and save' if fp_confirm else 'Test connection and save' }}</button>
+  </form></div>
+</div>
+
+{% if security %}
+<section class="card api-hardening">
+  <div class="card-h"><span>First setup · API security recommendations</span>{% if security.ack %}<span class="label label-success">Reviewed</span>{% else %}<span class="label label-warning">Not yet acknowledged</span>{% endif %}</div>
+  <div class="card-b">
+    <p style="margin-top:0">Before relying on the router connection, consider restricting the RouterOS API to this application server. These are recommendations only: MikroTik Intelligence will not change the router or run these commands.</p>
+    {% if security.server_ip %}
+    <div class="api-facts">
+      <div><small>Application server IP as seen by the router</small><strong class="mono">{{ security.server_ip }}</strong></div>
+      <div><small>Current API connection port</small><strong class="mono">{{ security.current_port }}</strong></div>
+    </div>
+    <form method="post" action="/setup/security-recommendation" class="api-port-form">
+      <label>Suggested new API port
+        <input type="number" name="proposed_port" min="1" max="65535" value="{{ security.proposed_port }}" required>
+      </label>
+      <button class="btn">Generate recommendation</button>
+    </form>
+    {% if security.error %}
+    <p class="muted">{{ security.error }}</p>
+    {% endif %}
+    {% if security.commands %}
+    <h3 class="api-subhead">Suggested RouterOS commands</h3>
+    <p class="muted">The proposal sets the API service to the selected port and the server IP /32, creates an allow-list entry, then adds an allow rule followed by a drop rule for other sources. The commands are displayed for review and are never executed by this application.</p>
+    <pre class="mono" id="api-security-commands">{{ security.commands }}</pre>
+    <button type="button" class="btn btn-sm" data-copy="#api-security-commands">Copy commands</button>
+    {% endif %}
+    {% if security.ssl_commands %}
+    <h3 class="api-subhead">Encrypt the connection (API-SSL)</h3>
+    <p class="muted">The normal API sends the router password and all data without encryption. These commands give the router a certificate, restrict api-ssl to this server and, at the end, switch the plain API off. Afterwards choose an API-SSL option under <em>Connection security</em> above.</p>
+    <pre class="mono" id="api-ssl-commands">{{ security.ssl_commands }}</pre>
+    <button type="button" class="btn btn-sm" data-copy="#api-ssl-commands">Copy commands</button>
+    {% endif %}
+    {% else %}
+    <p class="muted">The application could not determine its outbound IPv4 address for the configured router. Connect to the router and verify the server address manually before generating commands.</p>
+    {% endif %}
+    <div class="alert alert-warning" style="margin-top:16px">
+      <svg class="ic"><use href="#i-warn"/></svg>
+      <div><strong>Before applying:</strong> confirm the proposed port is unused, verify the detected server IP, review the existing input-chain rule order, and keep an alternative management path (Winbox/console) available. Apply during a maintenance window. The service-level address restriction and firewall rules are complementary controls; a non-default port alone is not sufficient protection.</div>
+    </div>
+    <form method="post" action="/setup/security-ack" class="api-ack{{ ' is-done' if security.ack }}">
+      <label class="api-ack-check">
+        <input type="checkbox" name="understood" value="1" {{ 'checked' if security.ack }}>
+        <span>I have read these recommendations. I understand that MikroTik Intelligence does not change the router and that I must review and apply the commands myself.</span>
+      </label>
+      <div class="api-ack-row">
+        <button class="btn btn-primary btn-sm">Save</button>
+        {% if security.ack %}<small class="muted">Acknowledged by <strong>{{ security.ack.by }}</strong> on {{ security.ack.ts | dt }}. Untick and save to withdraw.</small>
+        {% else %}<small class="muted">Tick the box and press Save to record that this was reviewed.</small>{% endif %}
+      </div>
+    </form>
+  </div>
+</section>
+{% endif %}
+<script>
+(function(){var t=document.getElementById('transport');if(!t)return;
+var port=document.getElementById('apiport'),fp=document.getElementById('fp-row'),note=document.getElementById('tls-note');
+t.addEventListener('change',function(){var plain=t.value==='plain';
+ if(port.value==='8728'||port.value==='8729')port.value=plain?'8728':'8729';
+ fp.hidden=t.value!=='pin';note.hidden=plain;});})();
+</script>
+{% endblock %}

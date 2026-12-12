@@ -1,0 +1,21 @@
+{% extends "base.html" %}{% from "_ui.html" import head, alert, label, empty %}
+{% block title %}Devices · MikroTik Intelligence{% endblock %}{% block body %}
+{{ head('Devices', 'Names and groups for the addresses on your network, read from the router (DHCP leases and ARP). Tables across the app show the name next to the address, and policy recommendations can use groups instead of /24 ranges.') }}
+{% if err %}{% call alert('danger') %}{{ err }}{% endcall %}{% endif %}{% if msg %}{% call alert('success') %}{{ msg }}{% endcall %}{% endif %}
+{% if st and st.err %}{% call alert('warning') %}The last automatic read failed: {{ st.err }}{% endcall %}{% endif %}
+{% if not oui_ready %}{% call alert('info') %}Vendor names need the MAC vendor database. Open <a href="/data">Data sources</a> to download it once or import a file.{% endcall %}{% endif %}
+<form method="post" action="/devices/refresh" style="margin-bottom:14px"><button class="btn">Read from router now</button> <small class="muted">The router is read automatically every 5 minutes.</small></form>
+{% if grps %}<div class="card"><div class="card-h">Groups</div><div class="card-b">
+{% for g, n, dn in grps %}<form method="post" action="/devices/sync" class="fl" style="margin-bottom:8px"><input type="hidden" name="group" value="{{ g }}">
+<span style="min-width:170px"><strong>{{ g }}</strong> <small class="muted">{{ n }} device{{ 's' if n != 1 }}</small></span>
+<label>Address list name<input type="text" name="list_name" value="{{ dn }}" size="34"></label><button class="btn btn-sm">Create or update address list</button></form>{% endfor %}</div></div>{% endif %}
+{% if not rows %}{{ empty('No devices yet', 'Devices appear after the router has been read. Check that the account may read /ip dhcp-server lease and /ip arp.') }}
+{% else %}<form method="post" action="/devices/bulk"><datalist id="groups">{% for g, n, dn in grps %}<option value="{{ g }}">{% endfor %}</datalist>
+<div class="card"><div class="scroll"><table class="datagrid"><thead><tr><th data-nosort><input type="checkbox" aria-label="Select all"></th><th>Address</th><th>MAC</th><th>Name from router</th><th>Vendor</th><th>Your label</th><th>Group</th><th>Last seen</th></tr></thead><tbody>
+{% for d in rows %}<tr><td><input type="checkbox" name="macs" value="{{ d.mac }}" aria-label="Select {{ d.ip }}"></td><td>{{ d.ip }}</td><td class="mono">{{ d.mac }}<input type="hidden" name="all_macs" value="{{ d.mac }}"></td>
+<td>{{ d.hostname }}</td><td class="w">{{ d.vendor }}</td>
+<td data-v="{{ d.label }}"><input type="text" name="labels" value="{{ d.label }}" size="16" maxlength="60" aria-label="Label for {{ d.ip }}"></td>
+<td data-v="{{ d.grp }}"><input type="text" name="grps" value="{{ d.grp }}" size="12" maxlength="40" list="groups" aria-label="Group for {{ d.ip }}"></td><td data-v="{{ d.last }}">{{ d.last | ago }}</td></tr>{% endfor %}
+</tbody></table></div></div>
+<button class="btn btn-primary">Save labels and groups</button>
+<span style="margin-left:16px"><input type="text" name="group" placeholder="Group name" size="16" aria-label="Group for selected devices"> <button class="btn" formaction="/devices/assign" data-needs-selection>Assign to selected</button></span></form>{% endif %}{% endblock %}

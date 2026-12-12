@@ -1,0 +1,20 @@
+{% extends "base.html" %}{% from "_ui.html" import head, alert, label, empty %}
+{% block title %}Router log · MikroTik Intelligence{% endblock %}{% block body %}
+{{ head('Router log', 'The newest entries of the router log, read through the API (needs the read policy). The last column shows how a failed login would be counted, so you can check that the messages your router writes are recognised.') }}
+{% if err %}{% call alert('danger') %}Could not read the log: {{ err }}{% endcall %}{% endif %}
+{% if logstate and logstate.err %}{% call alert('warning') %}The background reader failed: {{ logstate.err }}{% endcall %}{% endif %}
+<form method="get" action="/logs" class="fl"><label>Search<input type="text" name="q" value="{{ q }}" size="26" placeholder="ssh, ppp, failure"></label>
+<label>Show<select name="only" onchange="this.form.requestSubmit()"><option value="all" {{ 'selected' if only == 'all' }}>All entries</option><option value="failures" {{ 'selected' if only == 'failures' }}>Only failed logins</option></select></label>
+<label>Entries<select name="n" onchange="this.form.requestSubmit()">{% for v in (100, 200, 500) %}<option value="{{ v }}" {{ 'selected' if v == n }}>{{ v }}</option>{% endfor %}</select></label><button class="btn">Update</button></form>
+{% if not rows and not err %}{{ empty('Nothing to show', 'The log buffer holds ' ~ total ~ ' entries and none match.') }}
+{% elif rows %}<div class="card"><div class="scroll"><table class="datagrid" data-sort="off"><thead><tr><th>Time</th><th>Topics</th><th>Message</th><th>Counted as</th></tr></thead><tbody>
+{% for r in rows %}<tr><td>{{ r.time }}</td><td class="mono">{{ r.topics }}</td><td class="w mono">{{ r.message }}</td>
+<td class="w">{% if r.parsed %}{% if r.parsed.src %}{{ label('danger', 'failed login') }} {{ r.name }} from {{ r.parsed.src }} {{ label('gray', 'exact') if r.parsed.conf == 'exact' else label('warning', 'guessed') }}{% else %}{{ label('warning', 'VPN failure, no address') }}{% endif %}{% endif %}</td></tr>{% endfor %}
+</tbody></table></div></div>{% endif %}
+<details><summary>If your failed logins do not show up</summary>
+<p class="muted">The router only keeps what its logging rules send to memory, and the buffer is small. Check what is logged and raise the buffer in a terminal on the router:</p>
+<pre class="mono" id="cmd-log">/system logging print
+/system logging action print
+/system logging action set [find name=memory] memory-lines=5000</pre><button type="button" class="btn btn-sm" data-copy="#cmd-log">Copy commands</button>
+<p class="muted">Failed logins to SSH, Winbox, the API, Telnet and FTP are written to the system, error, critical topics. For VPN failures make sure the ppp, ipsec or l2tp topics are logged to memory (check the logging rules above). Message texts differ between RouterOS versions; entries marked guessed took the address from the message text.</p></details>
+{% endblock %}

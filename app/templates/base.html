@@ -1,0 +1,91 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}MikroTik Intelligence{% endblock %}</title>{% include "_style.html" %}</head><body>
+<div id="busy"></div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="i-home" viewBox="0 0 24 24"><path d="M3 11l9-8 9 8v10h-6v-6H9v6H3z"/></symbol>
+<symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></symbol>
+<symbol id="i-policy" viewBox="0 0 24 24"><path d="M5 3h10l4 4v14H5z"/><path d="M9 13l2 2 4-4"/></symbol>
+<symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></symbol>
+<symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></symbol>
+<symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+<symbol id="i-chart" viewBox="0 0 24 24"><path d="M3 21h18M6 21V11M12 21V4M18 21v-8"/></symbol>
+<symbol id="i-flow" viewBox="0 0 24 24"><path d="M4 8h14M14 4l4 4-4 4M20 16H6M10 12l-4 4 4 4"/></symbol>
+<symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/></symbol>
+<symbol id="i-router" viewBox="0 0 24 24"><rect x="3" y="13" width="18" height="7" rx="1"/><path d="M7 16.5h.01M11 16.5h.01M8 13V9M16 13V9M5 6c4-3 10-3 14 0"/></symbol>
+<symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></symbol>
+<symbol id="i-out" viewBox="0 0 24 24"><path d="M10 4H4v16h6M15 8l4 4-4 4M19 12H9"/></symbol>
+<symbol id="i-menu" viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M16 16l5 5"/></symbol>
+<symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></symbol>
+<symbol id="i-ok" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/></symbol>
+<symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.5"/></symbol>
+<symbol id="i-inbox" viewBox="0 0 24 24"><path d="M3 13l3-8h12l3 8v6H3z"/><path d="M3 13h5l1 3h6l1-3h5"/></symbol>
+<symbol id="i-map" viewBox="0 0 24 24"><circle cx="5" cy="6" r="2.5"/><circle cx="19" cy="6" r="2.5"/><circle cx="12" cy="19" r="2.5"/><path d="M7.5 6h9M6.5 8l4 9M17.5 8l-4 9"/></symbol>
+<symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 17v-6a6 6 0 0112 0v6l2 2H4z"/><path d="M10 21a2 2 0 004 0"/></symbol>
+<symbol id="i-chevrons" viewBox="0 0 24 24"><path d="M11 17l-5-5 5-5M18 17l-5-5 5-5"/></symbol>
+<symbol id="i-pane" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="1"/><path d="M9 4v16"/></symbol>
+<symbol id="i-eye" viewBox="0 0 24 24"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+<symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/></symbol>
+<symbol id="i-zap" viewBox="0 0 24 24"><path d="M13 2L3 14h8l-1 8 10-12h-8l1-8z"/></symbol>
+</defs></svg>
+{% block shell %}
+{% set ch = chrome(request) %}{% set p = request.url.path %}
+<header class="header">
+<button class="burger" id="burger" type="button" aria-label="Menu" aria-controls="sidenav" aria-expanded="false"><svg class="ic"><use href="#i-menu"/></svg></button>
+<a class="brand" href="/"><svg class="ic"><use href="#i-shield"/></svg><span>MikroTik Intelligence</span></a>
+<form class="hsearch" method="get" action="/search" role="search"><svg class="ic"><use href="#i-search"/></svg><input type="search" name="q" placeholder="Find a device or address" aria-label="Find a device or address" autocomplete="off"></form><span class="sp"></span>
+{% if ch.router %}<a class="chip hide-s" href="/setup" title="Router connection"><svg class="ic" style="width:14px;height:14px"><use href="#i-router"/></svg>{{ ch.router }}</a>{% endif %}
+<a class="chip hide-s" href="/history" title="Traffic collector"><span class="dot {{ ch.col[1] }}"></span>{{ ch.col[0] }}</a>
+<a class="chip" href="/account" title="Account"><svg class="ic" style="width:14px;height:14px"><use href="#i-user"/></svg>{{ ch.user }}</a>
+<form method="post" action="/logout"><button class="hbtn" title="Log out" aria-label="Log out"><svg class="ic"><use href="#i-out"/></svg></button></form>
+</header>
+{% macro item(href, icon, text, p, match='') %}<a href="{{ href }}" title="{{ text }}" class="{{ 'active' if (p == href or (href != '/' and p.startswith(match or href))) }}"{% if p == href %} aria-current="page"{% endif %}><svg class="ic"><use href="#i-{{ icon }}"/></svg><span class="t">{{ text }}</span></a>{% endmacro %}
+<div class="shell"><nav class="sidenav" id="sidenav" aria-label="Main"><div class="nav-scroll">
+{{ item('/', 'home', 'Dashboard', p) }}
+
+<div class="grp"><div class="grp-h" role="button" tabindex="0" aria-expanded="true"><span>Visibility</span></div><div class="grp-items">
+{{ item('/incidents', 'bell', 'Incidents', p, '/incident') }}
+{{ item('/anomalies', 'warn', 'Unusual behaviour', p) }}
+{{ item('/flows', 'flow', 'Traffic analysis', p) }}
+{{ item('/topology', 'map', 'App topology', p) }}
+{{ item('/traffic', 'chart', 'Live traffic', p) }}
+{{ item('/history', 'clock', 'Traffic history', p) }}
+{{ item('/netflow', 'chart', 'NetFlow (data volume)', p) }}
+{{ item('/logs', 'list', 'Router log', p) }}
+</div></div>
+
+<div class="grp"><div class="grp-h" role="button" tabindex="0" aria-expanded="true"><span>Zero Trust</span></div><div class="grp-items">
+{{ item('/compliance', 'ok', 'Compliance', p) }}
+{{ item('/policies', 'policy', 'Security policies', p) }}
+{{ item('/groups', 'grid', 'Security groups', p) }}
+{{ item('/recommend', 'policy', 'Recommendations', p) }}
+</div></div>
+
+<div class="grp"><div class="grp-h" role="button" tabindex="0" aria-expanded="true"><span>Threat Defense</span></div><div class="grp-items">
+{{ item('/guard', 'shield', 'Attack protection', p) }}
+{{ item('/threats', 'zap', 'Threat intelligence', p, '/threats') }}
+{{ item('/suggestions', 'inbox', 'Threat suggestions', p, '/suggest') }}
+{{ item('/services', 'grid', 'Detected services', p) }}
+</div></div>
+
+<div class="grp"><div class="grp-h" role="button" tabindex="0" aria-expanded="true"><span>Router &amp; Assets</span></div><div class="grp-items">
+{{ item('/devices', 'router', 'Devices', p) }}
+{{ item('/rules', 'list', 'Router rules', p) }}
+{{ item('/rule-usage', 'chart', 'Rule usage', p) }}
+{{ item('/lists', 'list', 'Address lists', p) }}
+</div></div>
+
+<div class="grp"><div class="grp-h" role="button" tabindex="0" aria-expanded="true"><span>Settings</span></div><div class="grp-items">
+{{ item('/profiles', 'gear', 'Protocols &amp; ports', p) }}
+{{ item('/alerts', 'bell', 'Notifications', p) }}
+{{ item('/data', 'gear', 'Data sources', p) }}
+{{ item('/setup', 'router', 'Router connection', p) }}
+{{ item('/account', 'user', 'Account', p) }}
+</div></div>
+
+</div><button class="collapse-btn" id="collapse" type="button" title="Collapse or expand the menu" aria-label="Collapse or expand the menu"><svg class="ic"><use href="#i-chevrons"/></svg><span class="t">Collapse menu</span></button>
+</nav><script>try{if(localStorage.getItem("nav:mini")==="1")document.getElementById("sidenav").classList.add("mini")}catch(e){}</script><main class="content" id="main">{% block body %}{% endblock %}</main></div>
+{% endblock %}
+<dialog id="dlg" aria-labelledby="dlg-t"><div class="dlg-h" id="dlg-t">Please confirm</div><div class="dlg-b" id="dlg-m"></div>
+<div class="dlg-f"><button class="btn" type="button" id="dlg-no">Cancel</button><button class="btn btn-primary" type="button" id="dlg-yes">Confirm</button></div></dialog>
+{% include "_script.html" %}</body></html>

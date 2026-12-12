@@ -1,0 +1,31 @@
+{% extends "base.html" %}{% from "_ui.html" import head, alert, label, empty, ipn %}
+{% block title %}Unusual behaviour · MikroTik Intelligence{% endblock %}{% block body %}
+{{ head('Unusual behaviour', 'The tool learns what each device normally does: who it talks to, which services it uses, when it is active and how much. It flags clear deviations from that device\'s own normal. It needs several days of history before the findings are trusted.') }}
+{% if msg %}{% call alert('info') %}{{ msg }}{% endcall %}{% endif %}
+{% if s.an_enabled != '1' %}{% call alert('warning') %}Detection is switched off in the settings below.{% endcall %}
+{% elif not info.ready %}{% call alert('warning') %}Still learning: {{ '%.1f' | format(info.span_days) }} of {{ info.need }} days of history collected. No findings are raised until then. Keep the traffic collector running.{% endcall %}
+<div class="bar" style="max-width:420px"><i class="c1" style="width:{{ [info.span_days * 100 / info.need, 100] | min | round | int }}%"></i></div>{% endif %}
+<div class="card"><div class="card-b"><details {{ 'open' if not info.ready }}><summary>Detection settings</summary>
+<form method="post" action="/anomalies/settings" class="fl">
+<label style="display:flex;align-items:center;gap:6px;height:30px"><input type="checkbox" name="enabled" value="1" {{ 'checked' if s.an_enabled == '1' }}> Detect</label>
+<label>Learn from the last (days)<input type="text" name="days" value="{{ s.an_days }}" size="4" inputmode="numeric"></label>
+<label>Check the last (hours)<input type="text" name="recent_h" value="{{ s.an_recent_h }}" size="4" inputmode="numeric"></label>
+<label>Minimum history (days)<input type="text" name="min_days" value="{{ s.an_min_days }}" size="4" inputmode="numeric"></label>
+<label>Sensitivity<select name="sens">{% for v in ('low', 'medium', 'high') %}<option value="{{ v }}" {{ 'selected' if s.an_sens == v }}>{{ v | capitalize }}</option>{% endfor %}</select></label>
+<label>Weekend days<select name="weekend">{% for k, v in weekends.items() %}<option value="{{ k }}" {{ 'selected' if s.an_weekend == k }}>{{ v[0] }}</option>{% endfor %}</select></label>
+<button class="btn btn-primary">Save</button></form>
+<p class="muted" style="margin:8px 0 0">{% if s.an_weekend == 'off' %}Every day is compared with every other day.{% elif info.weekend_ready %}Workdays and weekends are learned separately ({{ info.days_work }} workdays and {{ info.days_weekend }} weekend days in the baseline), so a quiet Sunday is not judged by a busy Monday.{% else %}Workdays and weekends will be learned separately once the baseline holds at least 2 of each ({{ info.days_work }} workdays and {{ info.days_weekend }} weekend days so far). Until then all days are used together. With a one-day weekend, use a baseline of 14 days or more.{% endif %}</p></details>
+<form method="post" action="/anomalies/run" style="margin-top:8px"><button class="btn btn-sm">Run the check now</button> <small class="muted">Runs automatically every 15 minutes while the collector is running.</small></form></div></div>
+<nav class="tabs" aria-label="Filter findings">{% for v, l in (('new', 'New'), ('ack', 'Acknowledged'), ('ignored', 'Ignored'), ('all', 'All')) %}<a class="{{ 'active' if show == v }}" href="/anomalies?show={{ v }}">{{ l }}</a>{% endfor %}</nav>
+{% if not rows %}{{ empty('Nothing here', 'No findings in this list. When a device does something outside its normal pattern it shows up here with the reason.') }}
+{% else %}<form method="post" action="/anomalies/action"><input type="hidden" name="show" value="{{ show }}">
+<div class="card"><div class="scroll"><table class="datagrid"><thead><tr><th data-nosort><input type="checkbox" aria-label="Select all"></th><th>When</th><th>Device</th><th>What happened</th><th>Details</th><th>Status</th></tr></thead><tbody>
+{% for r in rows %}<tr><td><input type="checkbox" name="ids" value="{{ r.id }}" aria-label="Select finding {{ r.id }}"></td>
+<td data-v="{{ r.ts }}">{{ r.ts | ago }}</td><td>{{ ipn(r.ip) }}</td>
+<td>{{ label('danger' if r.sev == 'High' else 'warning' if r.sev == 'Medium' else 'gray', r.sev) }} {{ kinds[r.kind][0] }}</td><td class="w">{{ r.evidence }}</td>
+<td>{{ label('info' if r.status == 'new' else 'gray', r.status) }}</td></tr>{% endfor %}
+</tbody></table></div></div>
+<button class="btn btn-primary" name="do" value="ack" data-needs-selection>Acknowledge</button>
+<button class="btn" name="do" value="ignore" data-needs-selection>Ignore this pattern</button>
+<button class="btn" name="do" value="reopen" data-needs-selection>Reopen</button>
+<p class="sub" style="margin-top:12px">Ignore this pattern stops the same kind of finding for that device (and the same service or destination for specific findings).</p></form>{% endif %}{% endblock %}

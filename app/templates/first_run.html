@@ -1,0 +1,11 @@
+{% extends "base.html" %}{% from "_ui.html" import alert %}
+{% block title %}Create the admin account · MikroTik Intelligence{% endblock %}
+{% block shell %}<main class="auth"><div class="card auth-card"><div class="auth-brand"><svg class="ic xl"><use href="#i-shield"/></svg><h1>Create the admin account</h1></div>
+<div class="card-b"><p class="muted" style="margin-top:0">This panel has no account yet. To make sure only you can create it, enter the setup code printed when the service started: <code>sudo journalctl -u mkint | grep "setup code"</code>, or look in the terminal if you started the program by hand.</p>
+{% if err %}{% call alert('danger') %}{{ err }}{% endcall %}{% endif %}
+<form method="post" action="/first-run" class="f">
+<label>Setup code<input type="text" name="code" autocomplete="off" autofocus required></label>
+<label>Username<input type="text" name="username" value="{{ username }}" autocomplete="username" required></label>
+<label>Password (at least 8 characters)<input type="password" name="password" autocomplete="new-password" required></label>
+<label>Repeat password<input type="password" name="confirm" autocomplete="new-password" required></label>
+<button class="btn btn-primary">Create account</button></form></div></div></main>{% endblock %}

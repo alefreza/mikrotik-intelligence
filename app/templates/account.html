@@ -1,0 +1,10 @@
+{% extends "base.html" %}{% from "_ui.html" import head, alert %}
+{% block title %}Account · MikroTik Intelligence{% endblock %}{% block body %}
+{{ head('Account', 'Signed in as ' ~ user ~ '. Change the username or password below. Other sessions are signed out when you save.') }}
+{% if err %}{% call alert('danger') %}{{ err }}{% endcall %}{% endif %}{% if msg %}{% call alert('success') %}{{ msg }}{% endcall %}{% endif %}
+<div class="card"><div class="card-b"><form method="post" action="/account" class="f">
+<label>Current password<input type="password" name="current" autocomplete="current-password" required></label>
+<label>Username<input type="text" name="username" value="{{ user }}" autocomplete="username" required></label>
+<label>New password (leave empty to keep the current one)<input type="password" name="password" autocomplete="new-password"></label>
+<label>Repeat new password<input type="password" name="confirm" autocomplete="new-password"></label>
+<button class="btn btn-primary">Save</button></form></div></div>{% endblock %}

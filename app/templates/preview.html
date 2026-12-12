@@ -1,0 +1,21 @@
+{% extends "base.html" %}{% from "_ui.html" import head, alert, label, source_chooser, cmdbox, steps %}
+{% block title %}Review rules · MikroTik Intelligence{% endblock %}{% block body %}
+{{ head('Review rules: ' ~ title ~ ' on ' ~ server, 'Choose the services and how the client addresses are used. Existing router rules come first; the highlighted row marks where the new rules go. All new rules start disabled.') }}
+{{ steps(2) }}
+{% if err %}{% call alert('danger') %}{{ err }}{% endcall %}{% endif %}
+{% if not insert_ids %}{% call alert('warning') %}No final drop rule found in the forward chain. New rules would be added at the end of the chain, so they change nothing until you add one.{% endcall %}{% endif %}
+{% if plan.rules | length > 30 %}{% call alert('warning') %}This creates {{ plan.rules | length }} rules. An address list keeps the rule set small.{% endcall %}{% endif %}
+{% include "_table.html" %}
+<form method="post" action="/preview"><input type="hidden" name="profile" value="{{ profile }}"><input type="hidden" name="server" value="{{ server }}"><input type="hidden" name="hosts" value="{{ hosts | join(',') }}">
+<div class="card"><div class="card-h">Source addresses</div><div class="card-b">{{ source_chooser(plan, hosts, 'mode', 'list_name') }}</div></div>
+<h2 class="sec">Services to allow</h2>
+<div class="card"><div class="scroll"><table class="datagrid" data-page="0"><thead><tr><th data-nosort><input type="checkbox" checked aria-label="Select all"></th><th>Service</th><th>Ports</th></tr></thead><tbody>
+{% for g, spec in groups.items() %}<tr><td><input type="checkbox" name="groups" value="{{ g }}" {{ 'checked' if chosen is none or g in chosen }} aria-label="Allow {{ g }}"></td><td>{{ g }}</td><td>{{ spec }}</td></tr>{% endfor %}
+</tbody></table></div></div>
+<h2 class="sec">Rules to add</h2>
+<div class="card"><div class="scroll"><table class="datagrid" data-page="25"><thead><tr><th>Rule</th><th>Comment</th></tr></thead><tbody>
+{% for r in plan.rules %}<tr><td>accept {{ r.protocol }} from {{ r['src-address'] or ('list ' ~ r['src-address-list']) }} to {{ r['dst-address'] }}:{{ r['dst-port'] }}</td><td class="w mono">{{ r.comment }}</td></tr>{% endfor %}
+</tbody></table></div></div>
+{% if plan.entries %}<p class="sub">Address list <code>{{ plan.list_name }}</code> will get {{ plan.entries | length }} entr{{ 'y' if plan.entries | length == 1 else 'ies' }}; existing entries are kept.</p>{% endif %}
+{{ cmdbox(commands, 'prev') }}
+<button class="btn">Update preview</button> <button class="btn btn-primary" formaction="/apply">Add to router (disabled)</button> <a class="btn" href="/services">Cancel</a></form>{% endblock %}

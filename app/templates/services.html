@@ -1,0 +1,11 @@
+{% extends "base.html" %}{% from "_ui.html" import head, label, empty %}
+{% block title %}Detected services · MikroTik Intelligence{% endblock %}{% block body %}
+{{ head('Detected services', 'Internal servers whose traffic matches a known service profile (for example a domain controller or file server). You choose how the client addresses are used before anything is added.') }}
+{% if not found %}{{ empty('No known services detected', 'Nothing in the current connection table matches a profile. Check the live traffic page to see what the router actually sees, or edit the profiles under Protocols & ports.') }}{% else %}
+{% for host, prof, score, clients, who in found %}<form id="f{{ loop.index }}" method="post" action="/preview"><input type="hidden" name="profile" value="{{ prof }}"><input type="hidden" name="server" value="{{ host }}"><input type="hidden" name="hosts" value="{{ who | join(',') }}"><input type="hidden" name="first" value="1"></form>{% endfor %}
+<div class="card"><div class="scroll"><table class="datagrid"><thead><tr><th>Server</th><th>Looks like</th><th>Match</th><th>Clients seen</th><th data-nosort></th></tr></thead><tbody>
+{% for host, prof, score, clients, who in found %}
+<tr><td>{{ host }}</td><td>{{ profiles[prof].title }}</td><td>{{ label('success' if score >= 90 else 'warning', score ~ '%') }}</td>
+<td class="w" data-v="{{ clients }}">{{ clients }}<br><small>{{ who[:6] | join(', ') }}{% if who | length > 6 %} and {{ who | length - 6 }} more{% endif %}</small></td>
+<td><button form="f{{ loop.index }}" class="btn btn-sm btn-primary">Review rules</button></td></tr>
+{% endfor %}</tbody></table></div></div>{% endif %}{% endblock %}

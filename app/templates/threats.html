@@ -1,0 +1,17 @@
+{% extends "base.html" %}{% from "_ui.html" import head, alert, label, empty, ipn %}
+{% block title %}Threat intelligence · MikroTik Intelligence{% endblock %}{% block body %}
+{{ head('Threat intelligence', 'Public blocklists matched against the traffic your router has seen. A LAN device talking to a listed address is the more serious case. Blocking creates an address list on the router and drop rules that use it.') }}
+{% if not names %}{% call alert('warning') %}No threat feed is ready yet. Open <a href="/data">Data sources</a>: in Online mode the enabled feeds download once, or you can import a file.{% endcall %}
+{% else %}<p class="muted">Matching against: {% for n in names %}{{ label('info', n) }} {% endfor %}</p>{% endif %}
+<form method="get" action="/threats" class="fl"><label>Period<select name="win" onchange="this.form.requestSubmit()">{% for w, l in windows %}<option value="{{ w }}" {{ 'selected' if w == win }}>{{ l }}</option>{% endfor %}</select></label><button class="btn">Update</button></form>
+{% if names and not items %}{{ empty('No blocklisted addresses seen', 'Nothing in the stored traffic for this period matches the enabled feeds (' ~ snaps ~ ' snapshots checked).') }}
+{% elif items %}<form method="post" action="/threats/preview"><input type="hidden" name="win" value="{{ win }}">
+<div class="card"><div class="scroll"><table class="datagrid"><thead><tr><th data-nosort><input type="checkbox" aria-label="Select all"></th><th>Listed address</th><th>Severity</th><th>What happened</th><th>Local hosts</th><th>Lists</th><th>Connections</th><th>Last seen</th></tr></thead><tbody>
+{% for m in items %}<tr><td><input type="checkbox" name="ips" value="{{ m.ip }}" aria-label="Select {{ m.ip }}"></td><td>{{ ipn(m.ip) }}</td>
+<td>{{ label('danger' if m.sev == 'High' else 'warning', m.sev) }}</td>
+<td class="w">{{ 'A device on your network contacted it' if 'out' in m.dirs else '' }}{{ '. ' if 'out' in m.dirs and 'in' in m.dirs else '' }}{{ 'It contacted your network' if 'in' in m.dirs else '' }}</td>
+<td class="w">{{ m.hosts[:4] | join(', ') }}{% if m.hosts | length > 4 %} and {{ m.hosts | length - 4 }} more{% endif %}</td><td>{% for f in m.feeds %}{{ label('gray', f) }} {% endfor %}</td>
+<td>{{ m.conns }}</td><td data-v="{{ m.last }}">{{ m.last | ago }}</td></tr>{% endfor %}</tbody></table></div></div>
+<button class="btn btn-primary" data-needs-selection>Review block rules</button></form>{% endif %}
+{% if names %}<div class="card"><div class="card-h">Block a whole feed</div><div class="card-b"><p class="muted" style="margin-top:0">Blocks every address in a feed before it shows up in your traffic. Private and special ranges are always left out. You review the rules first.</p>
+{% for f in feeds if f.enabled and f.name in names %}<form class="i" method="post" action="/feeds/preview"><input type="hidden" name="name" value="{{ f.name }}"><input type="hidden" name="first" value="1"><button class="btn btn-sm">{{ f.title }}…</button></form> {% endfor %}</div></div>{% endif %}{% endblock %}

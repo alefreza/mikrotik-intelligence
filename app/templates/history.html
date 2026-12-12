@@ -1,0 +1,35 @@
+{% extends "base.html" %}{% from "_ui.html" import head, alert, label, empty, ipn %}
+{% block title %}Traffic history · MikroTik Intelligence{% endblock %}{% block body %}
+{{ head('Traffic history', 'The collector reads the router connection table on a schedule and keeps a compact summary, so you can see what repeats over hours or days. Threat suggestions and policy recommendations use the same history.') }}
+{% if err %}{% call alert('danger') %}{{ err }}{% endcall %}{% endif %}{% if msg %}{% call alert('success') %}{{ msg }}{% endcall %}{% endif %}
+{% if st.err %}{% call alert('danger') %}Collector error: {{ st.err }}{% endcall %}{% endif %}
+<div class="grid">
+<div class="card stat"><div class="card-b"><div class="k">Collector</div><div class="v">{% if s.enabled != '1' %}Stopped{% elif st.ts %}Running{% else %}Starting{% endif %}</div>
+<div class="muted">{% if st.ts %}last snapshot {{ st.ts | ago }}: {{ st.rows }} flows in {{ st.ms }} ms{% else %}waiting for the first snapshot{% endif %}</div></div></div>
+<div class="card stat"><div class="card-b"><div class="k">Stored</div><div class="v">{{ ov.snapshots }} <small style="font-size:14px">snapshots</small></div><div class="muted">{{ ov.rows }} rows, database {{ ov.size_mb }} MB{% if ov.oldest %}, oldest {{ ov.oldest | ago }}{% endif %}</div></div></div>
+</div>
+<div class="card"><div class="card-h">Collector settings</div><div class="card-b">
+<form method="post" action="/history/settings" class="fl">
+<label style="display:flex;align-items:center;gap:6px;height:30px"><input type="checkbox" name="enabled" value="1" {{ 'checked' if s.enabled == '1' }}> Collect traffic</label>
+<label>Read every (seconds)<input type="text" name="interval" value="{{ s.interval }}" size="6" inputmode="numeric"></label>
+<label>Keep history for<span style="display:flex;gap:6px"><input type="text" name="retention_value" value="{{ ret_val }}" size="4" inputmode="numeric" aria-label="Retention amount"><select name="retention_unit" aria-label="Retention unit"><option value="hours" {{ 'selected' if ret_unit == 'hours' }}>hours</option><option value="days" {{ 'selected' if ret_unit == 'days' }}>days</option></select></span></label>
+<button class="btn btn-primary">Save</button></form>
+{% if s.an_enabled == '1' %}<p class="muted" style="margin:0 0 12px">Unusual-behaviour detection needs a baseline, so data older than this is kept for up to {{ s.an_days }} days, thinned to one snapshot per hour.</p>{% endif %}
+<form method="post" action="/history/clear" data-confirm="Delete all stored traffic history? This cannot be undone."><button class="btn btn-danger btn-sm">Clear history</button></form></div></div>
+<form method="get" action="/history" class="fl">
+<label>Show<select name="view" onchange="this.form.requestSubmit()">{% for v, l in views %}<option value="{{ v }}" {{ 'selected' if v == view }}>{{ l }}</option>{% endfor %}</select></label>
+<label>Period<select name="win" onchange="this.form.requestSubmit()">{% for w, l in windows %}<option value="{{ w }}" {{ 'selected' if w == win }}>{{ l }}</option>{% endfor %}</select></label>
+<label>{{ 'Source' if view == 'sources' else 'Destination' }}<select name="scope" onchange="this.form.requestSubmit()">{% for v, l in scopes %}<option value="{{ v }}" {{ 'selected' if v == scope }}>{{ l }}</option>{% endfor %}</select></label><button class="btn">Update</button></form>
+{% if pct %}<div class="card"><div class="card-b"><div class="k muted" style="font-size:12px">Where observed connections went (by destination)</div>
+<div class="bar"><i class="c1" style="width:{{ pct.lan }}%"></i><i class="c2" style="width:{{ pct.internet }}%"></i><i class="c3" style="width:{{ pct.other }}%"></i></div>
+<div class="legend"><span><b class="c1"></b>Internal networks {{ pct.lan }}%</span><span><b class="c2"></b>Internet {{ pct.internet }}%</span>{% if pct.other %}<span><b class="c3"></b>Other {{ pct.other }}%</span>{% endif %}</div></div></div>{% endif %}
+{% if not rows %}{{ empty('No data for this selection yet', 'The collector needs a few snapshots. If nothing appears after several minutes, check the connection to the router.') }}
+{% else %}<div class="card"><div class="scroll"><table class="datagrid"><thead>
+{% if view == 'destinations' %}<tr><th>Destination</th><th>Port</th><th>Proto</th><th>Category</th><th>Where</th><th>Clients</th><th>Connections</th><th>Seen in</th><th>Last seen</th></tr></thead><tbody>
+{% for r in rows %}<tr><td>{{ ipn(r.dst) }}</td><td>{{ r.port }}</td><td>{{ r.proto }}</td><td>{{ label('gray', r.cat) }}</td><td>{{ label('info' if r.where.startswith('LAN') else 'gray' if r.where != 'Internet' else 'warning', r.where) }}</td><td>{{ r.peers }}</td><td>{{ r.conns }}</td><td>{{ r.seen }} / {{ snaps }}</td><td data-v="{{ r.last }}">{{ r.last | ago }}</td></tr>{% endfor %}
+{% elif view == 'flows' %}<tr><th>Source</th><th>Destination</th><th>Port</th><th>Proto</th><th>Where</th><th>Traffic class</th><th>Category</th><th>Connections</th><th>Seen in</th><th>Last seen</th></tr></thead><tbody>
+{% for r in rows %}<tr><td>{{ ipn(r.src) }}</td><td>{{ ipn(r.dst) }}</td><td>{{ r.port }}</td><td>{{ r.proto }}</td><td>{{ label('info' if r.where.startswith('LAN') else 'gray' if r.where != 'Internet' else 'warning', r.where) }}</td><td>{{ r.path }}</td><td>{{ label('gray', r.cat) }}</td><td>{{ r.conns }}</td><td>{{ r.seen }} / {{ snaps }}</td><td data-v="{{ r.last }}">{{ r.last | ago }}</td></tr>{% endfor %}
+{% else %}<tr><th>Source</th><th>Where</th><th>Distinct targets</th><th>Connections</th><th>Seen in</th><th>Last seen</th></tr></thead><tbody>
+{% for r in rows %}<tr><td>{{ ipn(r.src) }}</td><td>{{ label('info' if r.where.startswith('LAN') else 'gray' if r.where != 'Internet' else 'warning', r.where) }}</td><td>{{ r.targets }}</td><td>{{ r.conns }}</td><td>{{ r.seen }} / {{ snaps }}</td><td data-v="{{ r.last }}">{{ r.last | ago }}</td></tr>{% endfor %}{% endif %}
+</tbody></table></div></div>
+<p class="sub">Connections counts how often connections were seen across snapshots, so a long-lived connection counts once per snapshot. Where shows LAN class A, B or C for the private ranges 10/8, 172.16/12 and 192.168/16, and Internet for everything else that is routable.</p>{% endif %}{% endblock %}

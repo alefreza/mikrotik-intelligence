@@ -1,0 +1,36 @@
+{% extends "base.html" %}{% from "_ui.html" import head, alert, label, ipn %}
+{% block title %}Dashboard · MikroTik Intelligence{% endblock %}{% block body %}
+{{ head('Dashboard', 'Your router, the traffic collector, and what needs your attention.') }}
+{% if can_write is sameas false %}{% call alert('warning') %}The saved account can read but cannot add rules. Rule changes will fail until you add a rule-writing account on <a href="/setup">Router connection</a>. You can still copy the commands and type them on the router.{% endcall %}{% endif %}
+{% for e in d.errors %}{% call alert('danger') %}Could not read the router: {{ e }}. <a href="/setup">Check the connection</a>{% endcall %}{% endfor %}
+<div class="grid">
+<div class="card stat"><div class="card-b"><div class="k">Router</div>{% if d.res %}<div class="v">{{ d.res['board-name'] }}</div><div class="muted">RouterOS {{ d.res.version }} · up {{ d.res.uptime }}</div>{% else %}<div class="v">Unavailable</div><div class="muted">No data from the router</div>{% endif %}</div></div>
+<div class="card stat"><div class="card-b"><div class="k">CPU and memory</div>{% if d.res %}<div class="v">{{ d.cpu if d.cpu is not none else '-' }}% <small style="font-size:14px">CPU</small></div>
+<div class="bar"><i class="{{ 'cbad' if d.cpu and d.cpu > 85 else 'cwarn' if d.cpu and d.cpu > 60 else 'cok' }}" style="width:{{ d.cpu or 0 }}%"></i></div><div class="muted">Memory {{ d.mem if d.mem is not none else '-' }}% used</div>{% else %}<div class="v">-</div>{% endif %}</div></div>
+<div class="card stat"><div class="card-b"><div class="k">Connection tracking</div>{% if d.track %}{% set pc = (d.track[0] * 100 / d.track[1]) | round | int %}<div class="v">{{ d.track[0] }}</div>
+<div class="bar"><i class="{{ 'cbad' if pc > 85 else 'cwarn' if pc > 70 else 'c1' }}" style="width:{{ [pc, 1] | max }}%"></i></div><div class="muted">{{ pc }}% of {{ d.track[1] }} entries</div>{% else %}<div class="v">-</div>{% endif %}</div></div>
+<div class="card stat"><div class="card-b"><div class="k">Traffic collector</div><div class="v">{% if i.s.enabled != '1' %}Stopped{% elif col.err %}Error{% elif col.ts %}Running{% else %}Starting{% endif %}</div>
+<div class="muted">{{ i.ov.snapshots }} snapshots stored · <a href="/history">settings</a></div></div></div>
+</div>
+<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(340px,1fr))">
+<div class="card"><div class="card-h">Needs your attention</div><div class="card-b">
+<a class="todo" href="/incidents"><span><b>Open incidents</b><br><small>Devices with grouped, related findings (30 days)</small></span>{{ label('danger' if i.inc else 'gray', i.inc) }}</a>
+<a class="todo" href="/anomalies"><span><b>Unusual behaviour</b><br><small>Devices acting differently from their own normal</small></span>{{ label('warning' if i.anom else 'gray', i.anom) }}</a>
+<a class="todo" href="/guard"><span><b>Attack protection</b><br><small>Repeated attempts on VPN and management; guards on the router</small></span>{{ label('danger' if i.guard.off else 'gray', i.guard.off) }}</a>
+<a class="todo" href="/suggestions"><span><b>Threat suggestions</b><br><small>Internet sources worth blocking (last 24 hours)</small></span>{{ label('danger' if i.sugg else 'gray', i.sugg) }}</a>
+<a class="todo" href="/threats"><span><b>Threat intelligence</b><br><small>Blocklisted addresses seen in your traffic (24 hours)</small></span>{{ label('danger' if i.thr else 'gray', i.thr) }}</a>
+<a class="todo" href="/compliance"><span><b>Policy compliance</b><br><small>{% if i.cmp.policies %}Traffic checked against your security policies (24 hours){% else %}No security policies yet — define what traffic is allowed{% endif %}</small></span>{% if i.cmp.policies %}{{ label('danger' if i.cmp.viol else 'success', (i.cmp.score ~ '%') if i.cmp.score is not none else 'n/a') }}{% else %}{{ label('gray', 'set up') }}{% endif %}</a>
+<a class="todo" href="/recommend"><span><b>Policy recommendations</b><br><small>Allow rules learned from your traffic</small></span>{{ label('info' if i.pol else 'gray', i.pol) }}</a>
+<a class="todo" href="/rules"><span><b>Rules waiting to be enabled</b><br><small>Created by this tool and still disabled</small></span>{{ label('warning' if d.rules.pending else 'gray', d.rules.pending) }}</a>
+<a class="todo" href="/devices"><span><b>Known devices</b><br><small>Named and grouped from DHCP and ARP</small></span>{{ label('gray', i.ndev) }}</a>
+<a class="todo" href="/rules"><span><b>Router firewall rules</b><br><small>{{ d.rules.managed }} managed by this tool</small></span>{{ label('gray', d.rules.total) }}</a></div></div>
+<div class="card"><div class="card-h"><span>Traffic classes (24 hours)</span><a href="/flows" class="btn btn-sm">Open analysis</a></div><div class="card-b">
+{% set total = i.flow | sum(attribute='n') %}{% if total %}{% set pairs = [] %}{% for f in i.flow %}{% set _ = pairs.append((f.pct, f.var)) %}{% endfor %}
+<div class="donut-w"><div class="donut" style="background:{{ donut(pairs) }}"><b>{{ '{:,}'.format(total) }}</b></div>
+<ul class="dl">{% for f in i.flow %}<li><i style="background:var({{ f.var }})"></i><a href="/flows?cls={{ f.key }}">{{ f.name }}</a> <span class="muted">{{ f.pct }}%</span></li>{% endfor %}</ul></div>
+<p class="muted" style="margin:12px 0 0;font-size:12px">East-West stays inside your network. North-South crosses the edge: outbound to the Internet, or inbound from it.</p>
+{% else %}<p class="muted" style="margin:0">No history yet. The collector fills this in after a few snapshots.</p>{% endif %}</div></div></div>
+{% if i.tops %}<h2 class="sec">Top destinations (24 hours)</h2>
+<div class="card"><div class="scroll"><table class="datagrid" data-sort="off" data-page="0"><thead><tr><th>Destination</th><th>Port</th><th>Proto</th><th>Where</th><th>Connections</th></tr></thead><tbody>
+{% for t in i.tops %}<tr><td>{{ ipn(t.dst) }}</td><td>{{ t.port }}</td><td>{{ t.proto }}</td><td>{{ label('info' if t.where.startswith('LAN') else 'warning' if t.where == 'Internet' else 'gray', t.where) }}</td><td>{{ t.conns }}</td></tr>{% endfor %}</tbody></table></div></div>{% endif %}
+{% endblock %}

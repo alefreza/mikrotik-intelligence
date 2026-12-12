@@ -1,0 +1,20 @@
+{% extends "base.html" %}{% from "_ui.html" import head, alert, cmdbox, steps %}
+{% block title %}Build router rules · MikroTik Intelligence{% endblock %}{% block body %}
+{{ head('Build router rules from the policies', 'One address list per group, and one rule per policy and service, using the lists on both sides. Everything is created disabled and placed above your final drop rule.') }}
+{{ steps(2) }}
+{% for w in warns %}{% call alert('warning') %}{{ w }}{% endcall %}{% endfor %}
+{% if not new_rules %}{% call alert('info') %}Nothing to build. <a href="/policies">Back to policies</a>{% endcall %}
+{% else %}{% include "_table.html" %}
+<form method="post" action="/policies/enforce">
+<div class="card"><div class="card-h">Address lists ({{ lists | length }}, {{ n_entries }} entries)</div><div class="card-b">
+{% for n, k in lists %}<span class="mono">{{ n }}</span> <small class="muted">{{ k }} entries</small><br>{% endfor %}
+<p class="muted" style="margin:10px 0 0;font-size:12px">Lists are filled from the current members. Run this again after membership changes to add new addresses. A device that moves to another IP address needs the lists to be refreshed.</p></div></div>
+<div class="card"><div class="card-b"><label style="display:flex;align-items:center;gap:8px"><input type="checkbox" name="deny" value="1" {{ 'checked' if deny }}> <span>Also add a <strong>default deny</strong> for every group that policies refer to (drops traffic from or to the group that no rule above allows)</span></label>
+<p class="muted" style="margin:8px 0 0;font-size:12px">Recommended only after the Compliance page shows that your policies cover the traffic you want. With it on, anything not allowed is dropped once the rules are enabled.</p></div></div>
+<h2 class="sec">Rules to add ({{ new_rules | length }})</h2>
+<div class="card"><div class="scroll"><table class="datagrid" data-page="25"><thead><tr><th>Rule</th><th>Comment</th></tr></thead><tbody>
+{% for r in new_rules %}<tr><td>{{ r.action }} in {{ r.chain }}{% if r.protocol %} {{ r.protocol }}{% endif %}{% if r['src-address-list'] %} from list {{ r['src-address-list'] }}{% endif %}{% if r['dst-address-list'] %} to list {{ r['dst-address-list'] }}{% endif %}{% if r['dst-port'] %} port {{ r['dst-port'] }}{% endif %}</td><td class="w mono">{{ r.comment }}</td></tr>{% endfor %}
+</tbody></table></div></div>
+{{ cmdbox(commands, 'enf') }}
+<button class="btn">Update preview</button> <button class="btn btn-primary" formaction="/policies/enforce/apply">Add to router (disabled)</button> <a class="btn" href="/policies">Cancel</a></form>
+{% endif %}{% endblock %}

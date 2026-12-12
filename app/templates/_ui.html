@@ -1,0 +1,17 @@
+{% macro head(title, sub='') %}<div class="page-head"><h1>{{ title }}</h1>{% if sub %}<p class="sub">{{ sub }}</p>{% endif %}</div>{% endmacro %}
+{% macro alert(kind) %}<div class="alert alert-{{ kind }}" role="{{ 'alert' if kind in ('danger', 'warning') else 'status' }}"><svg class="ic"><use href="#i-{{ 'ok' if kind == 'success' else 'info' if kind == 'info' else 'warn' }}"/></svg><div>{{ caller() }}</div></div>{% endmacro %}
+{% macro label(kind, text) %}<span class="label label-{{ kind }}">{{ text }}</span>{% endmacro %}
+{% macro empty(title, text) %}<div class="card"><div class="empty"><svg class="ic xl"><use href="#i-inbox"/></svg><h3>{{ title }}</h3><p>{{ text }}</p></div></div>{% endmacro %}
+{% macro source_chooser(plan, hosts, fm, fl) %}<div class="src">
+<label>Source addresses<select name="{{ fm }}" data-mode>{% for k, l in plan.options %}<option value="{{ k }}" {{ 'selected' if k == plan.mode }}>{{ l }}</option>{% endfor %}</select></label>
+<label class="listname">Address list name<input type="text" name="{{ fl }}" value="{{ plan.list_name }}" size="34" aria-label="Address list name"></label>
+<small class="muted" style="flex-basis:100%">Exact hosts ({{ hosts | length }}): {{ hosts[:10] | join(', ') }}{% if hosts | length > 10 %} and {{ hosts | length - 10 }} more{% endif %}</small></div>{% endmacro %}
+{% macro cmdbox(text, cid, title='Prefer to type it yourself? RouterOS commands') %}{% if text %}<details class="cmd"><summary>{{ title }}</summary>
+<pre class="mono" id="cmd-{{ cid }}">{{ text }}</pre><button type="button" class="btn btn-sm" data-copy="#cmd-{{ cid }}">Copy commands</button>
+<p class="muted">Paste into New Terminal in Winbox or WebFig, or an SSH session on the router.</p></details>{% endif %}{% endmacro %}
+{% macro diagbox(diag) %}{% if diag %}<div class="card"><div class="card-h">{{ diag.title }}</div><div class="card-b">
+<ul style="margin-top:0">{% for c in diag.causes %}<li>{{ c }}</li>{% endfor %}</ul>
+{% if diag.commands %}<p><strong>Run on the router (Terminal):</strong></p><pre class="mono" id="cmd-diag">{{ diag.commands }}</pre>
+<button type="button" class="btn btn-sm" data-copy="#cmd-diag">Copy commands</button>{% endif %}</div></div>{% endif %}{% endmacro %}
+{% macro steps(active) %}<ol class="steps" aria-label="Progress">{% for n, t in ((1, 'Select'), (2, 'Review'), (3, 'Apply')) %}<li class="{{ 'done' if n < active else 'on' if n == active }}"><span>{{ n }}</span>{{ t }}</li>{% endfor %}</ol>{% endmacro %}
+{% macro ipn(ip) %}{{ ip }}{% set n = dev(ip) %}{% if n %}<br><small>{{ n }}</small>{% endif %}{% set c = cc(ip) %}{% if c %} <small>{{ flag(c) }} {{ c }}</small>{% endif %}{% set t = listed(ip) %}{% if t %} <span class="label label-danger" title="On blocklist: {{ t | join(', ') }}">listed: {{ t[0] }}{% if t | length > 1 %} +{{ t | length - 1 }}{% endif %}</span>{% endif %}{% endmacro %}

@@ -1,0 +1,24 @@
+{% extends "base.html" %}{% from "_ui.html" import head, label, ipn %}
+{% block title %}Incident {{ i.ip }} · MikroTik Intelligence{% endblock %}{% block body %}
+{{ head('Incident: ' ~ i.ip, i.title) }}
+<p><a href="/incidents">All incidents</a></p>
+<div class="grid">
+<div class="card stat"><div class="card-b"><div class="k">Severity</div><div class="v">{{ i.sev }}</div>
+<ul><li><span>Findings</span><b>{{ i.events | length }}</b></li><li><span>First seen</span><b>{{ i.first | dt }}</b></li><li><span>Last seen</span><b>{{ i.last | dt }}</b></li><li><span>Status</span><b>{{ 'Open' if i.open else 'Closed' }}</b></li></ul></div></div>
+<div class="card"><div class="card-h">Subject</div><div class="card-b"><p style="margin:0 0 8px">{{ ipn(i.ip) }} {{ label('info', 'internal device') if i.scope == 'internal' else label('gray', 'external source') }}</p>
+{% if device %}<ul class="dl" style="display:block"><li>MAC <span class="mono">{{ device[0] }}</span></li>{% if device[3] or device[1] %}<li>Name: {{ device[3] or device[1] }}</li>{% endif %}{% if device[2] %}<li>Vendor: {{ device[2] }}</li>{% endif %}{% if device[4] %}<li>Group: {{ device[4] }}</li>{% endif %}</ul>{% endif %}
+{% if feeds %}<p>{{ label('danger', 'On blocklist') }} {{ feeds | join(', ') }}</p>{% endif %}{% if country %}<p style="margin:0">Country: {{ flag(country) }} {{ country }}</p>{% endif %}
+<p style="margin:10px 0 0"><a class="btn btn-sm" href="/search?q={{ i.ip }}">Traffic and details</a></p></div></div>
+<div class="card"><div class="card-h">Likely attack stages</div><div class="card-b">{% if i.tactics %}{% for t, n in i.tactics %}<p style="margin:0 0 6px">{{ label('gray', n) }}</p>{% endfor %}
+<p class="muted" style="margin:10px 0 0;font-size:12px">{% for t, n in i.techniques %}<a href="https://attack.mitre.org/techniques/{{ t }}/" target="_blank" rel="noopener noreferrer">{{ t }} {{ n }}</a>{% if not loop.last %} · {% endif %}{% endfor %}<br>Indicative labels based on the kind of behaviour, not a verified detection.</p>
+{% else %}<p class="muted" style="margin:0">These findings do not map to a specific attack technique.</p>{% endif %}</div></div>
+</div>
+<h2 class="sec">Timeline</h2>
+<ol class="timeline">{% for e in i.events %}<li class="{{ e.sev }}"><div><strong>{{ kinds[e.kind][0] }}</strong> {{ label('danger' if e.sev == 'High' else 'warning' if e.sev == 'Medium' else 'gray', e.sev) }}
+{% if e.kind in attack %}<a href="https://attack.mitre.org/techniques/{{ attack[e.kind][1] }}/" target="_blank" rel="noopener noreferrer">{{ attack[e.kind][1] }}</a>{% endif %} {% if e.status != 'new' %}{{ label('gray', e.status) }}{% endif %}</div>
+<div class="muted" style="font-size:12px">{{ e.ts | dt }} · {{ e.ts | ago }}</div><div>{{ e.evidence }}</div></li>{% endfor %}</ol>
+<h2 class="sec">What to do</h2>
+<ul>{% for k in i.kinds %}{% if k in advice %}<li><strong>{{ kinds[k][0] }}:</strong> {{ advice[k] }}</li>{% endif %}{% endfor %}</ul>
+<form method="post" action="/incidents/action"><input type="hidden" name="back" value="/incident?ip={{ i.ip }}&first={{ i.first }}">{% for e in i.events %}<input type="hidden" name="ids" value="{{ e.id }}">{% endfor %}
+<button class="btn btn-primary" name="do" value="ack">Acknowledge all</button> <button class="btn" name="do" value="ignore">Ignore these patterns</button> <button class="btn" name="do" value="reopen">Reopen</button></form>
+{% endblock %}

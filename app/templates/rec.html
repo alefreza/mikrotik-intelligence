@@ -1,0 +1,23 @@
+{% extends "base.html" %}{% from "_ui.html" import head, alert, label, empty %}
+{% block title %}Policy recommendations · MikroTik Intelligence{% endblock %}{% block body %}
+{{ head('Policy recommendations', 'Learned from ' ~ snaps ~ ' stored snapshots: who talks to whom, grouped by network and service, turned into allow rules. Nothing is added until you confirm, and new rules start disabled.') }}
+{% if snaps < 10 %}{% call alert('warning') %}Only {{ snaps }} snapshots so far. Let the collector run for a few days, including normal weekday routines, before trusting these recommendations.{% endcall %}{% endif %}
+<form method="get" action="/recommend" class="fl">
+<label>Traffic<select name="scope" onchange="this.form.requestSubmit()">{% for v, l in scopes %}<option value="{{ v }}" {{ 'selected' if v == scope }}>{{ l }}</option>{% endfor %}</select></label>
+<label>Period<select name="win" onchange="this.form.requestSubmit()">{% for v, l in windows %}<option value="{{ v }}" {{ 'selected' if v == win }}>{{ l }}</option>{% endfor %}</select></label>
+<label>Group clients<select name="prefix" onchange="this.form.requestSubmit()">{% for v, l in prefixes %}<option value="{{ v }}" {{ 'selected' if v == prefix }}>{{ l }}</option>{% endfor %}</select></label><button class="btn">Update</button></form>
+{% if cmap %}<h2 class="sec">Who talks to whom</h2>
+<div class="card"><div class="scroll"><table class="datagrid"><thead><tr><th>Source network</th><th>Talks to</th><th>Connections</th><th>Distinct services</th></tr></thead><tbody>
+{% for m in cmap %}<tr><td>{{ m.src }}</td><td>{{ m.dst }}</td><td>{{ m.conns }}</td><td>{{ m.svcs }}</td></tr>{% endfor %}</tbody></table></div></div>{% endif %}
+<h2 class="sec">Recommended allow rules</h2>
+{% if not items %}{{ empty('Nothing to recommend', 'Check on the Traffic history page that the collector is storing flows. Only traffic that passes through the router is visible.') }}
+{% else %}<form method="post" action="/recommend/preview">
+<input type="hidden" name="win" value="{{ win }}"><input type="hidden" name="scope" value="{{ scope }}"><input type="hidden" name="prefix" value="{{ prefix }}">
+<div class="card"><div class="scroll"><table class="datagrid"><thead><tr><th data-nosort><input type="checkbox" aria-label="Select all"></th><th>Clients</th><th>Destination</th><th>Services (connections seen)</th><th>Confidence</th><th>Note</th></tr></thead><tbody>
+{% for i in items %}<tr><td><input type="checkbox" name="ids" value="{{ i.id }}" aria-label="Select clients of {{ i.dst }}"></td>
+<td class="w" data-v="{{ i.hosts | length }}">{{ i.hosts | length }} host{{ 's' if i.hosts | length != 1 }}{% if i.net %} in {{ i.net }}{% endif %}<br><small>{{ i.hosts[:4] | join(', ') }}{% if i.hosts | length > 4 %} and {{ i.hosts | length - 4 }} more{% endif %}</small></td><td>{{ i.dst }}</td><td class="w">{{ i.services }}<br>{% for c in i.cats %}{{ label('gray', c) }} {% endfor %}</td>
+<td data-v="{{ {'High': 3, 'Medium': 2, 'Low': 1}[i.conf] }}">{{ label('success' if i.conf == 'High' else 'warning' if i.conf == 'Medium' else 'gray', i.conf) }}</td>
+<td class="w">{% if i.review %}{{ label('warning', 'Unusual ports') }} check before allowing{% endif %}</td></tr>{% endfor %}
+</tbody></table></div></div>
+<button class="btn btn-primary" data-needs-selection>Review selected rules</button></form>
+<p class="sub" style="margin-top:14px">These are allow rules. They only restrict anything once a deny rule follows them, so add the final deny for this traffic last, when you are confident. Confidence is how consistently the flow appeared across snapshots.</p>{% endif %}{% endblock %}

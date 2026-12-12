@@ -1,0 +1,22 @@
+{% extends "base.html" %}{% from "_ui.html" import head, alert, source_chooser, cmdbox, steps %}
+{% block title %}Review rules · MikroTik Intelligence{% endblock %}{% block body %}
+{{ head('Review recommended rules', 'For each recommendation, choose how its client addresses are used. Existing router rules come first; the highlighted row marks where the new rules go. All new rules start disabled.') }}
+{{ steps(2) }}
+{% for e in errors %}{% call alert('danger') %}{{ e }}{% endcall %}{% endfor %}
+{% if not plans %}{% call alert('info') %}Nothing selected. <a href="/recommend">Back to recommendations</a>{% endcall %}
+{% else %}
+{% if not insert_ids %}{% call alert('warning') %}No final drop rule found in the forward chain. New rules would be added at the end of the chain.{% endcall %}{% endif %}
+{% if nrules > 30 %}{% call alert('warning') %}This creates {{ nrules }} rules. An address list keeps the rule set small.{% endcall %}{% endif %}
+{% include "_table.html" %}
+<form method="post" action="/recommend/preview"><input type="hidden" name="win" value="{{ win }}"><input type="hidden" name="scope" value="{{ scope }}"><input type="hidden" name="prefix" value="{{ prefix }}">
+<h2 class="sec">Source addresses</h2>
+{% for p in plans %}<div class="card"><div class="card-h"><span>To {{ p.item.dst }} · {{ p.item.proto }}</span><small>{{ p.item.services }}</small></div>
+<div class="card-b"><input type="hidden" name="ids" value="{{ p.item.id }}">{{ source_chooser(p.plan, p.item.hosts, 'modes', 'lists') }}</div></div>{% endfor %}
+<h2 class="sec">Rules to add</h2>
+<div class="card"><div class="scroll"><table class="datagrid" data-page="25"><thead><tr><th>Rule</th><th>Comment</th></tr></thead><tbody>
+{% for r in new_rules %}<tr><td>accept {{ r.protocol }} from {{ r['src-address'] or ('list ' ~ r['src-address-list']) }} to {{ r['dst-address'] or 'Internet' }}:{{ r['dst-port'] }}</td><td class="w mono">{{ r.comment }}</td></tr>{% endfor %}
+</tbody></table></div></div>
+{% if entries %}<p class="sub">Address list entries to create: {{ entries | length }}. Entries that already exist are skipped.</p>{% endif %}
+{{ cmdbox(commands, 'rec') }}
+<button class="btn">Update preview</button> <button class="btn btn-primary" formaction="/recommend/apply">Add to router (disabled)</button> <a class="btn" href="/recommend?win={{ win }}&scope={{ scope }}&prefix={{ prefix }}">Cancel</a></form>
+{% endif %}{% endblock %}

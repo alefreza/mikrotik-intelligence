@@ -1,0 +1,15 @@
+{% extends "base.html" %}{% from "_ui.html" import head, alert, diagbox, cmdbox %}
+{% block title %}Could not change the router · MikroTik Intelligence{% endblock %}{% block body %}
+{{ head('The router did not accept the change', 'Nothing was lost. Add an account that may write, fix the permission, or type the commands on the router yourself.') }}
+{% call alert('danger') %}{{ err }}{% endcall %}
+{% if writer %}<div class="card"><div class="card-h">Use a different account for changes</div><div class="card-b">
+<p class="muted" style="margin-top:0">Reading keeps using your main account. This account is only used to add, enable, disable or remove rules and address lists. It is tested before it is saved.</p>
+<form method="post" action="/setup/writer" class="f"><input type="hidden" name="back" value="{{ back }}">
+<label>Username<input type="text" name="wuser" autocomplete="off" required></label>
+<label>Password<input type="password" name="wpassword" autocomplete="new-password" required></label>
+<button class="btn btn-primary">Test and save</button></form></div></div>{% endif %}
+{{ diagbox(diag) }}
+{% if commands %}<div class="card"><div class="card-h">Or create it yourself on the router</div><div class="card-b">
+<pre class="mono" id="cmd-fail">{{ commands }}</pre><button type="button" class="btn btn-sm" data-copy="#cmd-fail">Copy commands</button>
+<p class="muted">Paste into New Terminal in Winbox or WebFig, or an SSH session. If part of this was already created, the router reports "already have such entry" for those lines, which is fine.</p></div></div>{% endif %}
+<a class="btn" href="{{ back }}">Back</a> <a class="btn" href="/setup">Router connection</a>{% endblock %}

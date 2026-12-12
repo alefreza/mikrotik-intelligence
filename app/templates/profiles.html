@@ -1,0 +1,17 @@
+{% extends "base.html" %}{% from "_ui.html" import head, alert, label %}
+{% block title %}Protocols &amp; ports · MikroTik Intelligence{% endblock %}{% block body %}
+{{ head('Protocols & ports', 'Service profiles used to recognise servers and to build rules. Edit the YAML, or export it and import it on another install.') }}
+{% if err %}{% call alert('danger') %}<span style="white-space:pre-wrap">{{ err }}</span>{% endcall %}{% endif %}{% if msg %}{% call alert('success') %}{{ msg }}{% endcall %}{% endif %}
+<div class="card"><div class="scroll"><table class="datagrid"><thead><tr><th>Profile</th><th>Recognised by</th><th>Ports (one rule per entry)</th></tr></thead><tbody>
+{% for name, p in profiles.items() %}<tr><td>{{ p.title }}<br><small class="mono">{{ name }}</small></td><td>{% for k in p.key %}{{ label('info', k) }} {% endfor %}</td>
+<td class="w">{% for g, sp in p.groups.items() %}{{ g }} <small>{{ sp }}</small>{% if not loop.last %} · {% endif %}{% endfor %}</td></tr>{% endfor %}</tbody></table></div></div>
+<div class="card"><div class="card-h">Edit profiles (YAML)</div><div class="card-b">
+<form method="post" action="/profiles/save"><textarea class="code" name="text" rows="22" spellcheck="false" aria-label="Profiles YAML">{{ text }}</textarea>
+<p><button class="btn btn-primary">Validate and save</button> <a class="btn" href="/profiles/export" download>Export</a></p></form></div></div>
+<div class="grid"><div class="card"><div class="card-h">Import</div><div class="card-b"><form method="post" action="/profiles/import" enctype="multipart/form-data">
+<p><input type="file" name="file" accept=".yaml,.yml,text/yaml" required aria-label="Profiles file"></p>
+<p><select name="mode" aria-label="Import mode"><option value="replace">Replace all profiles</option><option value="merge">Merge with existing</option></select></p>
+<button class="btn">Import</button></form></div></div>
+<div class="card"><div class="card-h">Defaults</div><div class="card-b"><p class="muted">Discard your changes and restore the built-in profiles.</p>
+<form method="post" action="/profiles/reset" data-confirm="Discard your changes and restore the default profiles?"><button class="btn btn-danger">Restore defaults</button></form></div></div></div>
+{% endblock %}

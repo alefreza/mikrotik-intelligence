@@ -1,0 +1,12 @@
+{% extends "base.html" %}{% from "_ui.html" import head, alert, label, empty, ipn %}
+{% block title %}Threat suggestions · MikroTik Intelligence{% endblock %}{% block body %}
+{{ head('Threat suggestions', 'Internet addresses that behave suspiciously, based on ' ~ source ~ '. Each one becomes a drop rule with its own comment, added disabled after you review it.') }}
+<form method="get" action="/suggestions" class="fl"><label>Analyse<select name="win" onchange="this.form.requestSubmit()">{% for w, l in windows %}<option value="{{ w }}" {{ 'selected' if w == win }}>{{ l }}</option>{% endfor %}</select></label><button class="btn">Update</button></form>
+{% if track and track[0] * 100 / track[1] > 70 %}{% call alert('warning') %}Connection tracking is {{ (track[0] * 100 / track[1]) | round | int }}% full ({{ track[0] }} of {{ track[1] }}). Consider shorter timeouts or per-source limits.{% endcall %}{% endif %}
+{% if not items %}{{ empty('No suspicious sources found', 'Nothing crosses the thresholds (' ~ t.SCAN_MIN_TARGETS ~ ' targets for a scan, ' ~ t.HALFOPEN_MIN ~ ' half-open connections, ' ~ t.EXPOSED_MIN_CONNS ~ ' simultaneous connections to a sensitive port; set in suggest.py). A longer period gives better results.') }}
+{% else %}<form method="post" action="/suggest/preview"><input type="hidden" name="win" value="{{ win }}">
+<div class="card"><div class="scroll"><table class="datagrid"><thead><tr><th data-nosort><input type="checkbox" aria-label="Select all"></th><th>Source address</th><th>Type</th><th>Evidence</th><th>Peak connections</th><th>Chain</th></tr></thead><tbody>
+{% for s in items %}<tr><td><input type="checkbox" name="ids" value="{{ s.id }}" aria-label="Select {{ s.ip }}"></td><td>{{ ipn(s.ip) }}</td>
+<td>{% for k in s.kinds %}{{ label('danger' if k in ('scan', 'listed') else 'warning', labels[k]) }} {% endfor %}</td><td class="w">{{ s.evidence }}</td><td>{{ s.conns }}</td><td>{{ s.chains | join(', ') }}</td></tr>{% endfor %}
+</tbody></table></div></div>
+<button class="btn btn-primary" data-needs-selection>Review selected rules</button></form>{% endif %}{% endblock %}

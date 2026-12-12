@@ -1,0 +1,27 @@
+{% extends "base.html" %}{% from "_ui.html" import head, alert, label, empty %}
+{% block title %}Security groups · MikroTik Intelligence{% endblock %}{% block body %}
+{{ head('Security groups', 'A group is a set of workloads that are treated the same way, for example Web servers or Application servers. Security policies refer to groups, so a rule keeps working when a member changes. Members are chosen by address, network, device name, vendor, or by assigning the group on the Devices page.') }}
+{% if err %}{% call alert('danger') %}{{ err }}{% endcall %}{% endif %}{% if msg %}{% call alert('success') %}{{ msg }}{% endcall %}{% endif %}
+{% if not rows %}{{ empty('No security groups yet', 'Create a group below, accept a suggestion, or assign groups to devices on the Devices page.') }}
+{% else %}<div class="card"><div class="scroll"><table class="datagrid"><thead><tr><th>Group</th><th>Members</th><th>How members are chosen</th><th>Used by policies</th><th>Router address list</th><th data-nosort></th></tr></thead><tbody>
+{% for g in rows %}<tr><td>{{ g.name }}{% if g.descr %}<br><small>{{ g.descr }}</small>{% endif %}</td><td class="w" data-v="{{ g.members | length }}">{{ g.members | length }}<br><small>{{ g.members[:6] | join(', ') }}{% if g.members | length > 6 %} and {{ g.members | length - 6 }} more{% endif %}</small></td>
+<td class="w">{{ g.how | join(', ') or 'nothing yet' }}</td><td>{{ label('success', 'yes') if g.name in used else label('gray', 'no') }}</td><td class="mono">{{ g.list_name }}</td>
+<td>{% if g.stored %}<a class="btn btn-sm" href="/groups?edit={{ g.name | urlencode }}">Edit</a>
+<form class="i" method="post" action="/groups/delete" data-confirm="Delete the group {{ g.name }}?"><input type="hidden" name="name" value="{{ g.name }}"><button class="btn btn-sm btn-danger">Delete</button></form>
+{% else %}<small class="muted">from Devices</small>{% endif %}</td></tr>{% endfor %}
+</tbody></table></div></div>{% endif %}
+<div class="card"><div class="card-h">{{ 'Edit group ' ~ cur.name if cur else 'Create a group' }}</div><div class="card-b">
+<form method="post" action="/groups/save" class="f">
+<label>Name<input type="text" name="name" value="{{ cur.name if cur }}" {{ 'readonly' if cur }} required maxlength="40" placeholder="Web servers"></label>
+<label>Description<input type="text" name="descr" value="{{ cur.descr if cur }}" maxlength="200"></label>
+<label>IP addresses (separate with spaces or commas)<input type="text" name="ips" value="{{ cur.ips if cur }}" placeholder="192.168.10.5 192.168.10.6"></label>
+<label>Networks<input type="text" name="cidrs" value="{{ cur.cidrs if cur }}" placeholder="192.168.20.0/24"></label>
+<label>Device name contains<input type="text" name="name_has" value="{{ cur.name_has if cur }}" placeholder="web, nginx"></label>
+<label>Vendor contains<input type="text" name="vendor_has" value="{{ cur.vendor_has if cur }}" placeholder="VMware"></label>
+<label>Router address list name (optional)<input type="text" name="list_name" value="{{ cur.list_name if cur }}" placeholder="mkint-grp-web-servers"></label>
+<button class="btn btn-primary">Save group</button> {% if cur %}<a class="btn" href="/groups">Cancel</a>{% endif %}</form></div></div>
+{% if sug %}<h2 class="sec">Suggested groups</h2><p class="sub">Found from what the workloads do in the last 7 days: servers grouped by the service they offer to at least two clients, and workstations that reach the Internet.</p>
+<div class="card"><div class="scroll"><table class="datagrid" data-page="0"><thead><tr><th>Suggested group</th><th>Members</th><th data-nosort></th></tr></thead><tbody>
+{% for g in sug %}<tr><td>{{ g.name }}</td><td class="w">{{ g.ips | length }}<br><small>{{ g.ips[:8] | join(', ') }}{% if g.ips | length > 8 %} and {{ g.ips | length - 8 }} more{% endif %}</small></td>
+<td><form class="i" method="post" action="/groups/suggested"><input type="hidden" name="name" value="{{ g.name }}"><input type="hidden" name="ips" value="{{ g.ips | join(' ') }}"><button class="btn btn-sm btn-primary">Create group</button></form></td></tr>{% endfor %}
+</tbody></table></div></div>{% endif %}{% endblock %}

@@ -1,0 +1,17 @@
+{% from "_ui.html" import label %}
+<div class="card"><div class="scroll"><table class="datagrid" data-sort="off" data-page="0">
+<thead><tr><th>#</th><th>Chain</th><th>Action</th><th>Protocol</th><th>Source</th><th>Destination</th><th>Dst port</th><th>State</th><th>Comment</th>{% if manage %}<th></th>{% endif %}</tr></thead><tbody>
+{% for r in rows %}
+{% if insert_ids and r['.id'] in insert_ids %}<tr class="ins" data-keep><td colspan="10">New rules are inserted above this row (they start disabled)</td></tr>{% endif %}
+{% set mk = (r.get('comment') or '').startswith(tag) %}{% set off = r.get('disabled') in (true, 'true', 'yes') %}{% set act = r.get('action') %}
+<tr class="{{ 'mk' if mk }} {{ 'off' if off }}"><td>{{ loop.index0 }}</td><td>{{ r.get('chain') }}</td>
+<td>{{ label('success' if act == 'accept' else 'danger' if act in ('drop', 'reject') else 'warning' if act in ('log', 'passthrough', 'jump') else 'gray', act) }}</td>
+<td>{{ r.get('protocol', '') }}</td><td>{{ r.get('src-address', '') }}</td><td>{{ r.get('dst-address', '') }}</td><td>{{ r.get('dst-port', '') }}</td>
+<td>{{ label('gray', 'disabled') if off else label('success', 'active') }}</td>
+<td class="w">{% if mk %}{{ label('info', 'managed') }} {% endif %}{{ (r.get('comment') or '') | replace(tag, '', 1) }}</td>
+{% if manage %}<td>{% if mk %}
+<form class="i" method="post" action="/toggle"><input type="hidden" name="rid" value="{{ r['.id'] }}"><button class="btn btn-sm btn-primary">{{ 'Enable' if off else 'Disable' }}</button></form>
+<form class="i" method="post" action="/remove" data-confirm="Remove this rule from the router?"><input type="hidden" name="rid" value="{{ r['.id'] }}"><button class="btn btn-sm btn-danger">Remove</button></form>
+{% endif %}</td>{% endif %}</tr>
+{% endfor %}
+</tbody></table></div></div>

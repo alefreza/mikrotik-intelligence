@@ -1,0 +1,29 @@
+{% extends "base.html" %}{% from "_ui.html" import head, alert, label %}
+{% block title %}Data sources · MikroTik Intelligence{% endblock %}{% block body %}
+{{ head('Data sources', 'Reference data for vendor names, countries and threat lists. Each file is downloaded once, then used offline from the cache. If the server has no internet access, import the file instead.') }}
+{% if err %}{% call alert('danger') %}{{ err }}{% endcall %}{% endif %}{% if msg %}{% call alert('success') %}{{ msg }}{% endcall %}{% endif %}
+{% macro state(st) %}{% if st.ready %}{{ label('success', 'Ready') }} <small>{{ st.entries }} entries{% if st.system %}, system copy {{ st.system }}{% elif st.mtime %}, updated {{ st.mtime | ago }}{% endif %}</small>
+{% elif st.err %}{{ label('danger', 'Failed') }} <small>{{ st.err }}</small>{% else %}{{ label('gray', 'Not downloaded yet') }}{% endif %}{% endmacro %}
+{% macro actions(kind, name, mode) %}<form class="i" method="post" action="/data/update"><input type="hidden" name="kind" value="{{ kind }}"><input type="hidden" name="name" value="{{ name }}"><button class="btn btn-sm btn-primary" {{ 'disabled' if mode != 'online' }}>Update now</button></form>
+<form class="i" method="post" action="/data/import" enctype="multipart/form-data"><input type="hidden" name="kind" value="{{ kind }}"><input type="hidden" name="name" value="{{ name }}"><input type="file" name="file" required aria-label="File to import for {{ kind }} {{ name }}" style="max-width:190px"><button class="btn btn-sm">Import</button></form>{% endmacro %}
+<div class="card"><div class="card-h">Connection mode</div><div class="card-b"><form method="post" action="/data/mode" class="fl">
+<label>Mode<select name="mode" onchange="this.form.requestSubmit()"><option value="online" {{ 'selected' if mode == 'online' }}>Online: download what is missing, allow updates</option><option value="offline" {{ 'selected' if mode == 'offline' }}>Offline: never connect, use cached or imported files</option></select></label><button class="btn">Save</button></form>
+<p class="muted" style="margin:0">Online mode downloads a missing file once. After that the cached copy is used until you press Update now. Offline mode never makes a connection.</p></div></div>
+<h2 class="sec">Reference data</h2>
+<div class="card"><div class="scroll"><table class="datagrid" data-sort="off" data-page="0"><thead><tr><th>Data</th><th>Source</th><th>Status</th><th>Actions</th></tr></thead><tbody>
+{% for d in ds %}<tr><td>{{ d.title }}</td><td class="w">{{ d.src }}</td><td class="w">{{ state(d.st) }}</td><td>{{ actions(d.kind, d.name, mode) }}</td></tr>{% endfor %}
+</tbody></table></div></div>
+<h2 class="sec">Threat feeds</h2>
+<div class="card"><div class="scroll"><table class="datagrid" data-sort="off" data-page="0"><thead><tr><th>Feed</th><th>Source</th><th>Status</th><th>Actions</th></tr></thead><tbody>
+{% for f in feeds %}<tr class="{{ 'off' if not f.enabled }}"><td>{{ f.title }}<br><small class="mono">{{ f.name }}</small></td><td class="w"><small>{{ f.url or 'Imported file only' }}</small></td><td class="w">{{ label('info', 'enabled') if f.enabled else label('gray', 'disabled') }} {{ state(f.st) }}</td>
+<td>{{ actions('feed', f.name, mode) }}
+<form class="i" method="post" action="/data/feed/toggle"><input type="hidden" name="name" value="{{ f.name }}"><button class="btn btn-sm">{{ 'Disable' if f.enabled else 'Enable' }}</button></form>
+{% if f.st.ready %}<a class="btn btn-sm" href="/data/rsc?name={{ f.name }}" download>Router script</a>{% endif %}
+{% if f.st.ready and f.enabled %}<form class="i" method="post" action="/feeds/preview"><input type="hidden" name="name" value="{{ f.name }}"><input type="hidden" name="first" value="1"><button class="btn btn-sm btn-danger">Block…</button></form>
+{% endif %}<form class="i" method="post" action="/data/feed/remove" data-confirm="Remove this feed and its cached file?"><input type="hidden" name="name" value="{{ f.name }}"><button class="btn btn-sm btn-danger">Remove</button></form></td></tr>{% endfor %}
+</tbody></table></div></div>
+<div class="card"><div class="card-h">Add your own feed</div><div class="card-b"><form method="post" action="/data/feed" class="fl">
+<label>Short name<input type="text" name="name" placeholder="my_list" required></label><label>Title<input type="text" name="title" placeholder="My blocklist"></label>
+<label>Address of a text file (optional)<input type="text" name="url" size="44" placeholder="https://example.com/list.txt"></label><button class="btn btn-primary">Add feed</button></form>
+<p class="muted" style="margin:0">One IPv4 address or range per line; # and ; start comments. Leave the address empty and use Import to load a file you already have.</p></div></div>
+<p class="sub">IP geolocation by DB-IP.com (CC BY 4.0). Vendor names from the IEEE registry. Feeds belong to their publishers: check their terms before use.</p>{% endblock %}

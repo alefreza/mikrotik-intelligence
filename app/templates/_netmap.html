@@ -1,1 +1,60 @@
-
+{% if not graph.edges %}{{ empty('No traffic between groups', 'The map needs stored flows between different networks or groups. Check Traffic history, and that the collector is running.') }}
+{% else %}
+<div class="legend" style="margin-bottom:10px"><label><input type="checkbox" data-grp="ew" checked> <b style="background:var(--act)"></b>East-West</label><label><input type="checkbox" data-grp="out" checked> <b style="background:var(--c2)"></b>Outbound</label><label><input type="checkbox" data-grp="in" checked> <b style="background:var(--c4)"></b>Inbound</label><label><input type="checkbox" data-grp="other" checked> <b style="background:var(--mut)"></b>Other</label></div>
+<div class="grid two"><div class="card"><svg id="map" viewBox="0 0 1000 620" role="img" aria-label="Flow map of connections between networks and groups. The same data is in the table below."></svg></div>
+<div class="card"><div class="card-h">Details</div><div class="card-b" id="panel"><p class="muted" style="margin:0">Click a circle or a line.</p></div></div></div>
+<script type="application/json" id="graph">{{ graph | tojson }}</script>
+<script>
+(function(){
+const data=JSON.parse(document.getElementById('graph').textContent),svg=document.getElementById('map'),panel=document.getElementById('panel'),NS='http://www.w3.org/2000/svg';
+const col={ew:'var(--act)',out:'var(--c2)',in:'var(--c4)',other:'var(--mut)'},gname={ew:'East-West',out:'Outbound',in:'Inbound',other:'Other'};
+const by={};data.nodes.forEach(n=>by[n.id]=n);
+const lan=data.nodes.filter(n=>n.type==='lan'||n.type==='other'),R=Math.min(260,80+lan.length*24);
+lan.forEach((n,i)=>{const a=-Math.PI/2+2*Math.PI*i/Math.max(lan.length,1);n.x=500+R*1.2*Math.cos(a);n.y=310+R*.95*Math.sin(a)});
+data.nodes.forEach(n=>{if(n.type==='internet'){n.x=925;n.y=310}else if(n.type==='router'){n.x=75;n.y=310}});
+const maxN=Math.max(1,...data.nodes.map(n=>n.conns)),maxE=Math.max(1,...data.edges.map(e=>e.conns)),on={ew:true,out:true,in:true,other:true};
+let sel=null;const fmt=n=>n.toLocaleString();
+const el=(t,a,p)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);if(p)p.appendChild(e);return e};
+const rad=n=>12+22*Math.sqrt(n.conns/maxN);
+const defs=el('defs',{},svg);for(const g in col){const m=el('marker',{id:'ar-'+g,viewBox:'0 0 10 10',refX:9,refY:5,markerWidth:6,markerHeight:6,orient:'auto'},defs);el('path',{d:'M0 0L10 5L0 10z',style:'fill:'+col[g]},m)}
+const edgeLayer=el('g',{},svg),nodeLayer=el('g',{},svg),circles={};
+function node(t){return t.type==='internet'?'var(--c2)':t.type==='router'?'var(--c4)':'var(--act)'}
+function drawEdges(){edgeLayer.textContent='';const pair={};
+ data.edges.forEach(e=>{if(!on[e.grp])return;const a=by[e.a],b=by[e.b],key=[e.a,e.b].sort().join('|'),idx=pair[key]=(pair[key]||0)+1;
+  const dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy)||1,ra=rad(a)+2,rb=rad(b)+9;
+  const x1=a.x+dx/len*ra,y1=a.y+dy/len*ra,x2=b.x-dx/len*rb,y2=b.y-dy/len*rb,k=.12*idx*(e.a<e.b?1:-1)*len;
+  const cx=(x1+x2)/2-dy/len*k,cy=(y1+y2)/2+dx/len*k,w=1.2+5*Math.sqrt(e.conns/maxE),chosen=sel&&sel.edge===e;
+  const p=el('path',{d:`M${x1},${y1} Q${cx},${cy} ${x2},${y2}`,'marker-end':`url(#ar-${e.grp})`,style:`fill:none;stroke:${col[e.grp]};stroke-width:${chosen?w+2:w};opacity:${chosen?1:.6};cursor:pointer`},edgeLayer);
+  el('title',{},p).textContent=`${a.label} to ${b.label}: ${fmt(e.conns)} connections (${gname[e.grp]})`;
+  p.addEventListener('click',()=>{sel={edge:e};show();drawEdges();mark()})})}
+function mark(){data.nodes.forEach(n=>circles[n.id].setAttribute('style',`fill:${node(n)};stroke:${sel&&sel.node===n?'var(--hd)':'var(--card)'};stroke-width:3;opacity:.92`))}
+function pick(n){sel={node:n};show();drawEdges();mark()}
+data.nodes.forEach(n=>{const g=el('g',{transform:`translate(${n.x},${n.y})`,tabindex:0,role:'button','aria-label':n.label,style:'cursor:grab'},nodeLayer);
+ circles[n.id]=el('circle',{r:rad(n)},g);
+ const t=el('text',{y:rad(n)+16,'text-anchor':'middle','font-size':12,style:'fill:var(--hd);paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round'},g);t.textContent=n.label;
+ el('title',{},g).textContent=`${n.label}${n.hosts?' · '+n.hosts+' hosts':''} · ${fmt(n.conns)} connections`;
+ let sx,sy,ox,oy,down=false,moved=false;
+ g.addEventListener('pointerdown',ev=>{down=true;moved=false;sx=ev.clientX;sy=ev.clientY;ox=n.x;oy=n.y;g.setPointerCapture(ev.pointerId)});
+ g.addEventListener('pointermove',ev=>{if(!down)return;const s=1000/svg.getBoundingClientRect().width,mx=(ev.clientX-sx)*s,my=(ev.clientY-sy)*s;if(Math.abs(mx)+Math.abs(my)>3)moved=true;
+  n.x=Math.max(30,Math.min(970,ox+mx));n.y=Math.max(30,Math.min(580,oy+my));g.setAttribute('transform',`translate(${n.x},${n.y})`);drawEdges()});
+ g.addEventListener('pointerup',()=>{down=false;if(!moved)pick(n)});
+ g.addEventListener('keydown',ev=>{if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();pick(n)}})});
+function add(p,tag,text,cls){const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;p.appendChild(e);return e}
+function list(p,rows){const ul=document.createElement('ul');ul.className='dl';ul.style.display='block';rows.forEach(r=>add(ul,'li',r));p.appendChild(ul)}
+function show(){panel.textContent='';
+ if(sel&&sel.edge){const e=sel.edge;add(panel,'p',`${by[e.a].label} → ${by[e.b].label}`).style.fontWeight=600;add(panel,'span',gname[e.grp],'label label-info');
+  add(panel,'p',`${fmt(e.conns)} connections`);add(panel,'p','Service categories','muted');list(panel,e.cats.map(c=>`${c[0]}: ${fmt(c[1])}`));add(panel,'p','Top services','muted');list(panel,e.svc.map(c=>`${c[0]}: ${fmt(c[1])}`))}
+ else if(sel&&sel.node){const n=sel.node;add(panel,'p',n.label).style.fontWeight=600;add(panel,'p',`${fmt(n.conns)} connections${n.hosts?' · '+n.hosts+' hosts':''}`);
+  if(n.list.length){add(panel,'p','Hosts','muted');const ul=document.createElement('ul');ul.className='dl';ul.style.display='block';n.list.forEach(ip=>{const li=add(ul,'li','');const a=add(li,'a',ip);a.href='/search?q='+encodeURIComponent(ip)});panel.appendChild(ul)}
+  add(panel,'p','Connections','muted');const ul=document.createElement('ul');ul.className='dl';ul.style.display='block';
+  data.edges.filter(e=>e.a===n.id||e.b===n.id).forEach(e=>{const li=add(ul,'li','');const a=add(li,'a',`${e.a===n.id?'to':'from'} ${by[e.a===n.id?e.b:e.a].label}: ${fmt(e.conns)} (${gname[e.grp]})`);a.href='#';a.addEventListener('click',ev=>{ev.preventDefault();sel={edge:e};show();drawEdges();mark()})});panel.appendChild(ul)}
+ else add(panel,'p','Click a circle or a line.','muted')}
+document.querySelectorAll('[data-grp]').forEach(c=>c.addEventListener('change',()=>{on[c.dataset.grp]=c.checked;drawEdges()}));
+drawEdges();mark();
+})();
+</script>
+{% set nl = {} %}{% for n in graph.nodes %}{% set _ = nl.update({n.id: n.label}) %}{% endfor %}
+<h2 class="sec">All connections between groups</h2>
+<div class="card"><div class="scroll"><table class="datagrid"><thead><tr><th>From</th><th>To</th><th>Class</th><th>Connections</th><th>Top categories</th><th>Top services</th></tr></thead><tbody>
+{% for e in graph.edges %}<tr><td>{{ nl[e.a] }}</td><td>{{ nl[e.b] }}</td><td>{{ graph.groups[e.grp] }}</td><td>{{ '{:,}'.format(e.conns) }}</td><td class="w">{% for c in e.cats %}{{ label('gray', c[0]) }} {% endfor %}</td><td class="w">{{ e.svc[:4] | map(attribute=0) | join(', ') }}</td></tr>{% endfor %}
+</tbody></table></div></div>{% endif %}

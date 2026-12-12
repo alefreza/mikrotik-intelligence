@@ -1,0 +1,30 @@
+{% extends "base.html" %}{% from "_ui.html" import head, alert, label, empty %}
+{% block title %}Security policies · MikroTik Intelligence{% endblock %}{% block body %}
+{{ head('Security policies', 'Say what is allowed, independent of the router rules: for example Web servers may reach Application servers only on tcp/8080. Policies are checked in order and the first match wins. Traffic that involves a protected group and matches no policy is a violation. See the result on the Compliance page.') }}
+{% if err %}{% call alert('danger') %}{{ err }}{% endcall %}{% endif %}{% if msg %}{% call alert('success') %}{{ msg }}{% endcall %}{% endif %}
+<div class="card"><div class="card-h">{{ 'Edit policy' if cur.id else 'Add a policy' }}</div><div class="card-b"><form method="post" action="/policies/save" class="fl"><input type="hidden" name="pid" value="{{ cur.id }}">
+<label>Name<input type="text" name="name" value="{{ cur.name }}" size="24" maxlength="60" required placeholder="Web to App"></label>
+<label>From<select name="src">{% for r in refs %}<option value="{{ r }}" {{ 'selected' if r == cur.src }}>{{ r }}</option>{% endfor %}</select></label>
+<label>To<select name="dst">{% for r in refs %}<option value="{{ r }}" {{ 'selected' if r == cur.dst }}>{{ r }}</option>{% endfor %}</select></label>
+<label>Services<input type="text" name="services" value="{{ cur.services }}" size="26" placeholder="tcp/8080 (or any)"></label>
+<label>Action<select name="action"><option value="allow" {{ 'selected' if cur.action == 'allow' }}>Allow</option><option value="deny" {{ 'selected' if cur.action == 'deny' }}>Deny</option></select></label>
+<label>Description<input type="text" name="descr" value="{{ cur.descr }}" size="22" maxlength="200"></label>
+<button class="btn btn-primary">Save policy</button> {% if cur.id %}<a class="btn" href="/policies">Cancel</a>{% endif %}</form>
+<p class="muted" style="margin:0;font-size:12px">Services: <code>any</code>, <code>icmp</code>, or protocol and ports such as <code>tcp/8080</code>, <code>tcp/80,443</code>, <code>udp/53</code>. Separate several with a semicolon. Groups are on <a href="/groups">Security groups</a>.</p></div></div>
+{% if not pols %}{{ empty('No policies yet', 'Add one above, or accept a suggestion once you have created groups and the collector has seen traffic between them.') }}
+{% else %}<div class="card"><div class="scroll"><table class="datagrid" data-sort="off" data-page="0"><thead><tr><th>#</th><th>Policy</th><th>From</th><th>To</th><th>Services</th><th>Action</th><th>Matched (24 h)</th><th>Status</th><th></th></tr></thead><tbody>
+{% for p in pols %}{% set h = hits.get(p.id) %}<tr class="{{ 'off' if not p.enabled }}"><td>{{ loop.index }}</td><td>{{ p.name }}{% if p.descr %}<br><small>{{ p.descr }}</small>{% endif %}</td><td>{{ p.src }}</td><td>{{ p.dst }}</td><td class="mono">{{ p.services }}</td>
+<td>{{ label('success' if p.action == 'allow' else 'danger', p.action) }}</td><td>{{ '{:,}'.format(h.conns) ~ ' connections' if h else '0' }}</td>
+<td>{% if not p.enabled %}{{ label('gray', 'disabled') }}{% elif not h %}{{ label('warning', 'unused') }}{% else %}{{ label('info', 'in use') }}{% endif %}</td>
+<td><form class="i" method="post" action="/policies/move"><input type="hidden" name="pid" value="{{ p.id }}"><button class="btn btn-sm" name="delta" value="-1" {{ 'disabled' if loop.first }} aria-label="Move up">▲</button><button class="btn btn-sm" name="delta" value="1" {{ 'disabled' if loop.last }} aria-label="Move down">▼</button></form>
+<a class="btn btn-sm" href="/policies?edit={{ p.id }}">Edit</a>
+<form class="i" method="post" action="/policies/toggle"><input type="hidden" name="pid" value="{{ p.id }}">{% if not p.enabled %}<input type="hidden" name="on" value="1">{% endif %}<button class="btn btn-sm">{{ 'Enable' if not p.enabled else 'Disable' }}</button></form>
+<form class="i" method="post" action="/policies/delete" data-confirm="Delete the policy {{ p.name }}?"><input type="hidden" name="pid" value="{{ p.id }}"><button class="btn btn-sm btn-danger">Delete</button></form></td></tr>{% endfor %}
+</tbody></table></div></div>
+<div class="card"><div class="card-b" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><form method="post" action="/policies/enforce"><button class="btn btn-primary">Build router rules from these policies</button></form>
+<a class="btn" href="/compliance">Check compliance{% if score is not none %} ({{ score }}%){% endif %}</a><small class="muted">Creates one address list per group and one disabled rule per policy and service. You review everything first.</small></div></div>{% endif %}
+{% if sug %}<h2 class="sec">Suggested policies</h2><p class="sub">Traffic that happened between your groups (or a group and the Internet) but no policy allows yet. Accepting a suggestion only adds a policy: it does not touch the router. Check that the traffic is legitimate first.</p>
+<div class="card"><div class="scroll"><table class="datagrid" data-page="0"><thead><tr><th>Suggestion</th><th>From</th><th>To</th><th>Services</th><th>Connections</th><th data-nosort></th></tr></thead><tbody>
+{% for s in sug %}<tr><td>{{ s.name }}</td><td>{{ s.src }}</td><td>{{ s.dst }}</td><td class="mono w">{{ s.services }}</td><td>{{ '{:,}'.format(s.conns) }}</td>
+<td><form class="i" method="post" action="/policies/accept"><input type="hidden" name="name" value="{{ s.name }}"><input type="hidden" name="src" value="{{ s.src }}"><input type="hidden" name="dst" value="{{ s.dst }}"><input type="hidden" name="services" value="{{ s.services }}"><button class="btn btn-sm btn-primary">Add as allow policy</button></form></td></tr>{% endfor %}
+</tbody></table></div></div>{% endif %}{% endblock %}

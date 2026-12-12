@@ -1,0 +1,9 @@
+{% extends "base.html" %}{% from "_ui.html" import alert %}
+{% block title %}Sign in · MikroTik Intelligence{% endblock %}
+{% block shell %}<main class="auth"><div class="card auth-card"><div class="auth-brand"><svg class="ic xl"><use href="#i-shield"/></svg><h1>MikroTik Intelligence</h1></div>
+<div class="card-b">{% if err %}{% call alert('danger') %}{{ err }}{% endcall %}{% endif %}
+<form method="post" action="/login" class="f"><input type="hidden" name="next" value="{{ next }}">
+<label>Username<input type="text" name="username" autocomplete="username" autofocus required></label>
+<label>Password<input type="password" name="password" autocomplete="current-password" required></label>
+<button class="btn btn-primary">Sign in</button></form>
+<p class="muted" style="margin:16px 0 0;font-size:12px">Forgot the password? On the server run <code>sudo -u mkint /opt/mkint/.venv/bin/python /opt/mkint/app/reset_admin.py</code></p></div></div></main>{% endblock %}

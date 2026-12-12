@@ -1,0 +1,28 @@
+{% extends "base.html" %}{% from "_ui.html" import head, label, empty, ipn %}
+{% block title %}Traffic analysis · MikroTik Intelligence{% endblock %}{% block body %}
+{{ head('Traffic analysis', 'East-West traffic stays inside your network. North-South traffic crosses the edge of your network: outbound to the Internet, or inbound from it. Counts come from the stored history (' ~ snaps ~ ' snapshots).') }}
+<form method="get" action="/flows" class="fl"><input type="hidden" name="cls" value="{{ cls }}"><input type="hidden" name="cat" value="{{ cat }}">
+<label>Period<select name="win" onchange="this.form.requestSubmit()">{% for w, l in windows %}<option value="{{ w }}" {{ 'selected' if w == win }}>{{ l }}</option>{% endfor %}</select></label><button class="btn">Update</button></form>
+{% if not tot %}{{ empty('No traffic in this period', 'The collector needs to run for a while. Check Traffic history to see whether snapshots are being stored.') }}
+{% else %}{% set t = data.totals %}
+<div class="grid">
+<div class="card"><div class="card-h">All traffic</div><div class="card-b">{% set pairs = [] %}{% for f in parts %}{% set _ = pairs.append((f.pct, f.var)) %}{% endfor %}
+<div class="donut-w"><div class="donut" style="background:{{ donut(pairs) }}"><b>{{ '{:,}'.format(tot) }}</b></div>
+<ul class="dl">{% for f in parts %}<li><i style="background:var({{ f.var }})"></i><a href="/flows?win={{ win }}&cls={{ f.key }}">{{ f.name }}</a> <span class="muted">{{ f.pct }}%</span></li>{% endfor %}</ul></div></div></div>
+<div class="card stat"><div class="card-b"><div class="k">East-West</div><div class="v">{{ '{:,}'.format(t.ew_same + t.ew_between + t.ew_router) }}</div><div class="muted">Inside your network</div>
+<ul><li><span>Same network</span><b>{{ '{:,}'.format(t.ew_same) }}</b></li><li><span>Between networks</span><b>{{ '{:,}'.format(t.ew_between) }}</b></li><li><span>To the router</span><b>{{ '{:,}'.format(t.ew_router) }}</b></li></ul></div></div>
+<div class="card stat"><div class="card-b"><div class="k">North-South</div><div class="v">{{ '{:,}'.format(t.ns_out + t.ns_in_router + t.ns_in_lan) }}</div><div class="muted">Crossing the network edge</div>
+<ul><li><span>Outbound to the Internet</span><b>{{ '{:,}'.format(t.ns_out) }}</b></li><li><span>Inbound to the router</span><b>{{ '{:,}'.format(t.ns_in_router) }}</b></li><li><span>Inbound to the LAN (port forwards)</span><b>{{ '{:,}'.format(t.ns_in_lan) }}</b></li></ul></div></div>
+</div>
+<nav class="tabs" aria-label="Traffic class">{% for k, l in (('all', 'All traffic'), ('ew', 'East-West'), ('ns_out', 'Outbound'), ('ns_in', 'Inbound'), ('other', 'Other')) %}<a class="{{ 'active' if cls == k }}" href="/flows?win={{ win }}&cls={{ k }}{{ '&cat=' ~ cat if cat }}">{{ l }}</a>{% endfor %}</nav>
+<h2 class="sec" style="margin-top:0">By service category</h2>
+<div class="card"><div class="scroll"><table class="datagrid" data-page="0"><thead><tr><th>Category</th><th>East-West</th><th>Outbound</th><th>Inbound</th><th>Other</th><th>Total</th></tr></thead><tbody>
+{% for m in data.matrix %}{% set b = m.by %}{% set ew = b.ew_same + b.ew_between + b.ew_router %}{% set inn = b.ns_in_router + b.ns_in_lan %}
+<tr><td><a href="/flows?win={{ win }}&cls={{ cls }}&cat={{ m.cat | urlencode }}">{{ m.cat }}</a></td>
+<td>{{ '{:,}'.format(ew) if ew else '' }}</td><td>{{ '{:,}'.format(b.ns_out) if b.ns_out else '' }}</td><td>{{ '{:,}'.format(inn) if inn else '' }}</td><td>{{ '{:,}'.format(b.other) if b.other else '' }}</td><td><b>{{ '{:,}'.format(m.total) }}</b></td></tr>{% endfor %}
+</tbody></table></div></div>
+<h2 class="sec">Flows{% if cat %} · {{ label('info', cat) }} <a class="btn btn-sm" href="/flows?win={{ win }}&cls={{ cls }}">Clear category</a>{% endif %}</h2>
+{% if not data.rows %}{{ empty('No flows match', 'Nothing in this period matches the selected class and category.') }}
+{% else %}<div class="card"><div class="scroll"><table class="datagrid"><thead><tr><th>Source</th><th>Destination</th><th>Service</th><th>Traffic class</th><th>Connections</th><th>Seen in</th><th>Last seen</th></tr></thead><tbody>
+{% for r in data.rows %}<tr><td>{{ ipn(r.src) }}</td><td>{{ ipn(r.dst) }}</td><td>{{ label('gray', r.cat) }} {{ r.port }}{{ '/' ~ r.proto if r.port }}</td><td>{{ r.label }}</td><td>{{ '{:,}'.format(r.conns) }}</td><td>{{ r.seen }} / {{ snaps }}</td><td data-v="{{ r.last }}">{{ r.last | ago }}</td></tr>{% endfor %}
+</tbody></table></div></div>{% endif %}{% endif %}{% endblock %}

@@ -1,0 +1,6 @@
+{% extends "base.html" %}{% from "_ui.html" import head, alert %}
+{% block title %}Router rules · MikroTik Intelligence{% endblock %}{% block body %}
+{{ head('Router rules', 'Every firewall filter rule on the router, in order. Rules created by this tool are marked managed and can be enabled, disabled or removed here.') }}
+{% if warn %}{% call alert('danger') %}Check this on the router: {{ warn }}{% endcall %}{% endif %}
+{% if msg %}{% call alert('success') %}{{ msg }}{% endcall %}{% endif %}
+{% include "_table.html" %}{% endblock %}

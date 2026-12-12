@@ -1,0 +1,10 @@
+{% extends "base.html" %}{% from "_ui.html" import head, alert, label, empty %}
+{% block title %}Address lists · MikroTik Intelligence{% endblock %}{% block body %}
+{{ head('Address lists', 'The address lists on the router, which rules use them, and which were created by this tool. A list that no rule uses does nothing.') }}
+{% if err %}{% call alert('danger') %}{{ err }}{% endcall %}{% endif %}{% if msg %}{% call alert('success') %}{{ msg }}{% endcall %}{% endif %}
+{% if not lists %}{{ empty('No address lists', 'The router has no address list entries.') }}
+{% else %}<div class="card"><div class="scroll"><table class="datagrid"><thead><tr><th>List</th><th>Entries</th><th>Origin</th><th>Used by rules</th><th data-nosort></th></tr></thead><tbody>
+{% for l in lists %}<tr><td>{{ l.name }}</td><td>{{ l.n }}</td><td>{{ label('info', 'this tool') if l.managed else label('gray', 'other') }}</td>
+<td class="w">{% if l.used %}{{ l.used | join(', ') }}{% else %}{{ label('warning', 'not used by any rule') }}{% endif %}</td>
+<td>{% if l.managed and not l.used %}<form class="i" method="post" action="/lists/remove" data-confirm="Remove the entries this tool created in this list?"><input type="hidden" name="name" value="{{ l.name }}"><button class="btn btn-sm btn-danger">Remove entries</button></form>{% endif %}</td></tr>{% endfor %}
+</tbody></table></div></div>{% endif %}{% endblock %}

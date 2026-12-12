@@ -1,0 +1,116 @@
+{% extends "base.html" %}{% from "_ui.html" import head, alert, label, empty, ipn %}
+{% block title %}Application Topology Discovery · MikroTik Intelligence{% endblock %}{% block body %}
+{{ head('Application Topology Discovery', 'Discovers the applications on your network from who talks to whom. Servers are found and grouped by what they do, joined into applications (frontend, backend, database), and shown with the shared services and other applications they depend on, at application-group level instead of by address. Based on ' ~ snaps ~ ' stored snapshots.') }}
+{% if err %}{% call alert('danger') %}{{ err }}{% endcall %}{% endif %}{% if msg %}{% call alert('success') %}{{ msg }}{% endcall %}{% endif %}
+<form method="get" action="/topology" class="fl"><input type="hidden" name="view" value="{{ view }}"><input type="hidden" name="app" value="{{ app }}">
+<label>Period<select name="win" onchange="this.form.requestSubmit()">{% for w, l in windows %}<option value="{{ w }}" {{ 'selected' if w == win }}>{{ l }}</option>{% endfor %}</select></label>
+{% if view == 'network' %}<label>Group by<select name="by" onchange="this.form.requestSubmit()">{% for v, l in (('net24', 'Network (/24)'), ('net16', 'Network (/16)'), ('group', 'Device group')) %}<option value="{{ v }}" {{ 'selected' if v == by }}>{{ l }}</option>{% endfor %}</select></label>{% endif %}
+<button class="btn">Update</button></form>
+<nav class="tabs" aria-label="View">{% for k, l in (('apps', 'Applications'), ('topology', 'Topology'), ('dependencies', 'Dependencies'), ('servers', 'Servers and groups'), ('network', 'Network view')) %}<a class="{{ 'active' if view == k }}" href="/topology?view={{ k }}&win={{ win }}{{ '&app=' ~ app if app and k in ('topology',) }}">{{ l }}{% if k == 'apps' %}<small>{{ d.apps | length }}</small>{% elif k == 'servers' %}<small>{{ d.servers | length }}</small>{% endif %}</a>{% endfor %}</nav>
+
+{% if view == 'network' %}{% include "_netmap.html" %}
+{% elif not d.apps and not d.servers %}{{ empty('No applications found yet', 'Discovery needs stored traffic where several clients use the same server, and a few snapshots. Check Traffic history, and that the collector is running.') }}
+
+{% elif view == 'apps' %}
+<div class="card"><div class="scroll"><table class="datagrid"><thead><tr><th>Application</th><th>Tiers</th><th>Users</th><th>Reached from</th><th>Depends on</th><th>Used by</th><th>Shared services</th><th>Connections</th><th data-nosort></th></tr></thead><tbody>
+{% for a in d.apps %}<tr><td><strong>{{ a.name }}</strong><br><small class="mono">{{ a.servers[:3] | join(', ') }}{% if a.servers | length > 3 %} +{{ a.servers | length - 3 }}{% endif %}</small>
+<details style="margin:4px 0 0"><summary style="font-weight:400;font-size:12px">Rename</summary><form class="fl" method="post" action="/topology/rename" style="margin:6px 0 0"><input type="hidden" name="key" value="{{ a.key }}"><input type="hidden" name="win" value="{{ win }}"><input type="text" name="name" value="{{ a.name }}" maxlength="40" aria-label="Application name"><button class="btn btn-sm">Save</button></form></details></td>
+<td class="w">{% for t, n in a.tier_counts.items() %}{{ label('info' if t == 'frontend' else 'warning' if t == 'database' else 'gray', d.tier_label[t] ~ ' ' ~ n) }} {% endfor %}</td>
+<td data-v="{{ a.users }}">{{ a.users }}</td><td>{% if a.exposed %}{{ label('warning', 'Internet') }} {% endif %}{% if a.users %}{{ label('gray', 'internal users') }}{% endif %}</td>
+<td class="w">{{ a.depends_on | join(', ') }}</td><td class="w">{{ a.used_by | join(', ') }}</td><td class="w">{{ a.uses | join(', ') }}</td><td data-v="{{ a.conns }}">{{ '{:,}'.format(a.conns) }}</td>
+<td><a class="btn btn-sm" href="/topology?view=topology&win={{ win }}&app={{ a.id }}">Topology</a>
+<form class="i" method="post" action="/topology/intent" data-confirm="Create a security group for each tier of {{ a.name }} and allow policies for the traffic seen? Nothing is changed on the router."><input type="hidden" name="key" value="{{ a.key }}"><input type="hidden" name="win" value="{{ win }}"><button class="btn btn-sm btn-primary">Create groups and policies</button></form></td></tr>{% endfor %}
+</tbody></table></div></div>
+<p class="sub">An application is a set of servers that depend on each other: a frontend that users reach, the backend it calls, and the database behind them. A database used by several applications, and services such as DNS, directory or file sharing, are shown as shared services. Names come from device labels; rename them to match your own.</p>
+
+{% elif view == 'topology' %}
+{% if app %}<p><a class="btn btn-sm" href="/topology?view=topology&win={{ win }}">Show all applications</a> <span class="muted">Showing {{ shown.apps[0].name if shown.apps else '' }} and what it talks to.</span></p>{% endif %}
+<div class="legend" style="margin-bottom:10px"><label><input type="checkbox" data-kind="access" checked> <b style="background:var(--act)"></b>Users and Internet to the application</label><label><input type="checkbox" data-kind="tier" checked> <b style="background:var(--c2)"></b>Between tiers</label><label><input type="checkbox" data-kind="dependency" checked> <b style="background:var(--ok)"></b>Application to application</label><label><input type="checkbox" data-kind="shared" checked> <b style="background:var(--mut)"></b>Shared services</label><label><input type="checkbox" data-kind="external" checked> <b style="background:var(--c4)"></b>To the Internet</label></div>
+<div class="grid two"><div class="card"><svg id="topomap" viewBox="0 0 1000 520" role="img" aria-label="Application topology. The same connections are listed in the table below."></svg></div>
+<div class="card"><div class="card-h">Details</div><div class="card-b" id="panel"><p class="muted" style="margin:0">Click a box or a line. Drag a box to rearrange.</p></div></div></div>
+<script type="application/json" id="topo">{{ topo | tojson }}</script>
+<script>
+(function(){
+const data=JSON.parse(document.getElementById('topo').textContent),svg=document.getElementById('topomap'),panel=document.getElementById('panel'),NS='http://www.w3.org/2000/svg';
+const colx={frontend:350,backend:580,database:810,other:580},LH=122,TOP=40,W=1000,MAXLANES=8;
+const kc={access:'var(--act)',tier:'var(--c2)',dependency:'var(--ok)',shared:'var(--mut)',external:'var(--c4)'},kn={access:'Access',tier:'Between tiers',dependency:'Application to application',shared:'Shared service',external:'To the Internet'};
+const dash={dependency:'7 4',shared:'3 3',external:'3 3'};
+const fill={frontend:'var(--act)',backend:'var(--c2)',database:'var(--c4)',other:'var(--mut)',shared:'var(--mut)',users:'var(--ok)',internet:'var(--c2)'};
+const lanes=data.apps.slice(0,MAXLANES),laneOf={};lanes.forEach((a,i)=>laneOf[a.id]=i);
+const nodes=data.nodes.filter(n=>n.app===null||laneOf[n.app]!==undefined),by={};nodes.forEach(n=>by[n.id]=n);
+nodes.forEach(n=>{if(n.app!==null){n.x=colx[n.type];n.y=TOP+laneOf[n.app]*LH+LH/2+8;n.w=158;n.h=54}});
+const sh=nodes.filter(n=>n.type==='shared'),shY=TOP+lanes.length*LH+56;
+sh.forEach((n,i)=>{n.x=sh.length===1?500:110+i*(780/(sh.length-1));n.y=shY;n.w=150;n.h=46});
+const midY=TOP+(lanes.length*LH)/2,u=by.users,inet=by.internet;
+if(u){u.x=92;u.y=lanes.length?midY-36:TOP+50;u.w=112;u.h=46}
+if(inet){inet.x=92;inet.y=(u?u.y:TOP)+(lanes.length>1?124:84);inet.w=112;inet.h=46}
+svg.setAttribute('viewBox',`0 0 ${W} ${Math.max(shY+(sh.length?56:0)+14,260)}`);
+const maxE=Math.max(1,...data.edges.map(e=>e.conns)),on={access:true,tier:true,dependency:true,shared:true,external:true};
+let sel=null;const fmt=n=>n.toLocaleString();
+const el=(t,a,p)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);if(p)p.appendChild(e);return e};
+const defs=el('defs',{},svg);for(const k in kc){const m=el('marker',{id:'tp-'+k,viewBox:'0 0 10 10',refX:9,refY:5,markerWidth:6,markerHeight:6,orient:'auto'},defs);el('path',{d:'M0 0L10 5L0 10z',style:'fill:'+kc[k]},m)}
+const laneL=el('g',{},svg),edgeL=el('g',{},svg),nodeL=el('g',{},svg),boxes={};
+lanes.forEach((a,i)=>{const y=TOP+i*LH;el('rect',{x:8,y:y,width:W-16,height:LH-10,rx:6,style:'fill:var(--act-bg);opacity:.45'},laneL);
+ const l=el('a',{href:`/topology?view=topology&win=${data.win}&app=${a.id}`},laneL),t=el('text',{x:20,y:y+19,'font-size':13,'font-weight':600,style:'fill:var(--hd);cursor:pointer'},l);t.textContent=a.name});
+if(data.apps.length>MAXLANES){const t=el('text',{x:20,y:TOP+lanes.length*LH+4,'font-size':12,style:'fill:var(--mut)'},laneL);t.textContent=`Showing the ${MAXLANES} busiest of ${data.apps.length} applications. Open one from the Applications tab.`}
+function clip(n,tx,ty){const dx=tx-n.x,dy=ty-n.y,t=Math.min((n.w/2+3)/(Math.abs(dx)||1e-6),(n.h/2+3)/(Math.abs(dy)||1e-6));return[n.x+dx*t,n.y+dy*t]}
+function drawEdges(){edgeL.textContent='';const pair={};
+ data.edges.forEach(e=>{const a=by[e.a],b=by[e.b];if(!a||!b||!on[e.kind]||a.x===undefined||b.x===undefined)return;
+  const key=[e.a,e.b].sort().join('|'),idx=pair[key]=(pair[key]||0)+1,[x1,y1]=clip(a,b.x,b.y),[x2,y2]=clip(b,a.x,a.y);
+  const dx=x2-x1,dy=y2-y1,len=Math.hypot(dx,dy)||1,k=.1*idx*(e.a<e.b?1:-1)*len,cx=(x1+x2)/2-dy/len*k,cy=(y1+y2)/2+dx/len*k,w=1.2+5*Math.sqrt(e.conns/maxE),ch=sel&&sel.edge===e;
+  const p=el('path',{d:`M${x1},${y1} Q${cx},${cy} ${x2},${y2}`,'marker-end':`url(#tp-${e.kind})`,style:`fill:none;stroke:${kc[e.kind]};stroke-width:${ch?w+2:w};opacity:${ch?1:.65};cursor:pointer;${dash[e.kind]?'stroke-dasharray:'+dash[e.kind]:''}`},edgeL);
+  el('title',{},p).textContent=`${nm(a)} to ${nm(b)}: ${fmt(e.conns)} connections (${kn[e.kind]})`;
+  p.addEventListener('click',()=>{sel={edge:e};show();drawEdges();mark()})})}
+function nm(n){const a=lanes.find(x=>x.id===n.app);return a?`${a.name} · ${n.label}`:n.label}
+function mark(){nodes.forEach(n=>{const b=boxes[n.id];if(b)b.setAttribute('style',`fill:${fill[n.type]};stroke:${sel&&sel.node===n?'var(--hd)':'var(--card)'};stroke-width:3`)})}
+function pick(n){sel={node:n};show();drawEdges();mark()}
+nodes.filter(n=>n.x!==undefined).forEach(n=>{const g=el('g',{transform:`translate(${n.x},${n.y})`,tabindex:0,role:'button','aria-label':nm(n),style:'cursor:grab'},nodeL),round=n.type==='users'||n.type==='internet';
+ boxes[n.id]=round?el('ellipse',{rx:n.w/2,ry:n.h/2},g):el('rect',{x:-n.w/2,y:-n.h/2,width:n.w,height:n.h,rx:9},g);
+ const t=el('text',{y:round?5:-4,'text-anchor':'middle','font-size':13,'font-weight':600,style:'fill:var(--on);pointer-events:none'},g);t.textContent=n.label;
+ if(!round){const s=el('text',{y:14,'text-anchor':'middle','font-size':11,style:'fill:var(--on);opacity:.9;pointer-events:none'},g);s.textContent=`${n.servers.length} server${n.servers.length===1?'':'s'}${n.servers[0]&&n.servers[0].ports?' · '+n.servers[0].ports.split(',')[0]:''}`}
+ else if(n.type==='users'&&n.hosts){const s=el('text',{y:17,'text-anchor':'middle','font-size':10,style:'fill:var(--on);opacity:.9;pointer-events:none'},g);s.textContent=`${n.hosts} hosts`}
+ el('title',{},g).textContent=`${nm(n)} · ${fmt(n.conns)} connections`;
+ let sx,sy,ox,oy,down=false,moved=false;
+ g.addEventListener('pointerdown',ev=>{down=true;moved=false;sx=ev.clientX;sy=ev.clientY;ox=n.x;oy=n.y;g.setPointerCapture(ev.pointerId)});
+ g.addEventListener('pointermove',ev=>{if(!down)return;const r=svg.getBoundingClientRect(),s=svg.viewBox.baseVal.width/r.width,mx=(ev.clientX-sx)*s,my=(ev.clientY-sy)*s;if(Math.abs(mx)+Math.abs(my)>3)moved=true;
+  n.x=Math.max(40,Math.min(960,ox+mx));n.y=Math.max(30,Math.min(svg.viewBox.baseVal.height-30,oy+my));g.setAttribute('transform',`translate(${n.x},${n.y})`);drawEdges()});
+ g.addEventListener('pointerup',()=>{down=false;if(!moved)pick(n)});
+ g.addEventListener('keydown',ev=>{if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();pick(n)}})});
+function add(p,tag,text,cls){const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;p.appendChild(e);return e}
+function ul(p){const u=document.createElement('ul');u.className='dl';u.style.display='block';p.appendChild(u);return u}
+function show(){panel.textContent='';
+ if(sel&&sel.edge){const e=sel.edge;add(panel,'p',`${nm(by[e.a])} → ${nm(by[e.b])}`).style.fontWeight=600;add(panel,'span',kn[e.kind],'label label-info');add(panel,'p',`${fmt(e.conns)} connections`);
+  add(panel,'p','Service categories','muted');ul(panel);e.cats.forEach(c=>add(panel.lastChild,'li',`${c[0]}: ${fmt(c[1])}`));add(panel,'p','Top services','muted');ul(panel);e.svc.forEach(c=>add(panel.lastChild,'li',`${c[0]}: ${fmt(c[1])}`))}
+ else if(sel&&sel.node){const n=sel.node;add(panel,'p',nm(n)).style.fontWeight=600;add(panel,'p',`${fmt(n.conns)} connections`);
+  if(n.servers.length){add(panel,'p','Servers','muted');const l=ul(panel);n.servers.forEach(s=>{const li=add(l,'li','');const a=add(li,'a',s.ip);a.href='/search?q='+encodeURIComponent(s.ip);add(li,'span',`${s.name?' '+s.name:''}${s.ports?' · '+s.ports:''}${s.clients?' · '+s.clients+' clients':''}`,'muted')})}
+  add(panel,'p','Connections','muted');const l=ul(panel);
+  data.edges.filter(e=>(e.a===n.id||e.b===n.id)&&by[e.a]&&by[e.b]).forEach(e=>{const li=add(l,'li',''),o=by[e.a===n.id?e.b:e.a],a=add(li,'a',`${e.a===n.id?'to':'from'} ${nm(o)}: ${fmt(e.conns)}`);a.href='#';a.addEventListener('click',ev=>{ev.preventDefault();sel={edge:e};show();drawEdges();mark()})})}
+ else add(panel,'p','Click a box or a line. Drag a box to rearrange.','muted')}
+document.querySelectorAll('[data-kind]').forEach(c=>c.addEventListener('change',()=>{on[c.dataset.kind]=c.checked;drawEdges()}));
+drawEdges();mark();
+})();
+</script>
+{% set nl = {} %}{% for n in shown.nodes %}{% set _ = nl.update({n.id: ((d.app_names.get(n.app) ~ ' · ') if n.app else '') ~ n.label}) %}{% endfor %}
+<h2 class="sec">All connections</h2>
+<div class="card"><div class="scroll"><table class="datagrid"><thead><tr><th>From</th><th>To</th><th>Type</th><th>Connections</th><th>Top services</th></tr></thead><tbody>
+{% for e in shown.edges %}<tr><td>{{ nl.get(e.a, e.a) }}</td><td>{{ nl.get(e.b, e.b) }}</td><td>{{ {'access': 'Access', 'tier': 'Between tiers', 'dependency': 'Application to application', 'shared': 'Shared service', 'external': 'To the Internet'}[e.kind] }}</td><td>{{ '{:,}'.format(e.conns) }}</td><td class="w">{{ e.svc[:4] | map(attribute=0) | join(', ') }}</td></tr>{% endfor %}
+</tbody></table></div></div>
+
+{% elif view == 'dependencies' %}
+{% if not d.deps %}{{ empty('No dependencies seen', 'Applications that call other applications, shared services or the Internet appear here once that traffic is stored.') }}
+{% else %}<div class="card"><div class="scroll"><table class="datagrid"><thead><tr><th>Application</th><th>Depends on</th><th>Kind</th><th>Connections</th><th>Services</th></tr></thead><tbody>
+{% for x in d.deps %}<tr><td>{{ x.app }}</td><td>{{ x.to }}</td><td>{{ label('success', 'application') if x.kind == 'dependency' else label('gray', 'shared service') if x.kind == 'shared' else label('warning', 'Internet') }}</td><td data-v="{{ x.conns }}">{{ '{:,}'.format(x.conns) }}</td><td class="w">{{ x.svc | map(attribute=0) | join(', ') }}</td></tr>{% endfor %}
+</tbody></table></div></div>
+<p class="sub">An application depends on another when its servers call the other application's user-facing servers. Shared services are things many applications use: DNS, directory, file sharing, mail, shared databases. The Internet means servers that call out to outside services such as APIs.</p>{% endif %}
+
+{% elif view == 'servers' %}
+<h2 class="sec" style="margin-top:0">Servers grouped by role and behaviour</h2>
+<div class="card"><div class="scroll"><table class="datagrid" data-sort="off" data-page="0"><thead><tr><th>Group</th><th>Servers</th><th data-nosort></th></tr></thead><tbody>
+{% for g in d.role_groups %}<tr><td>{{ g.name }}</td><td class="w">{{ g.ips | length }}<br><small>{{ g.ips[:8] | join(', ') }}{% if g.ips | length > 8 %} and {{ g.ips | length - 8 }} more{% endif %}</small></td>
+<td><form class="i" method="post" action="/groups/suggested"><input type="hidden" name="name" value="{{ g.name }}"><input type="hidden" name="ips" value="{{ g.ips | join(' ') }}"><button class="btn btn-sm btn-primary">Create security group</button></form></td></tr>{% endfor %}
+</tbody></table></div></div>
+<h2 class="sec">All servers</h2>
+<div class="card"><div class="scroll"><table class="datagrid"><thead><tr><th>Server</th><th>Role</th><th>Serves (clients)</th><th>Clients</th><th>Connections</th><th>Application or shared service</th></tr></thead><tbody>
+{% for s in d.servers %}<tr><td>{{ ipn(s.ip) }}</td><td>{{ label('info' if s.tier == 'frontend' else 'warning' if s.tier == 'database' else 'gray', d.tier_label.get(s.tier, 'Shared')) }}</td><td class="w">{% for k, n in s.serves %}{{ label('gray', k) }} {{ n }} {% endfor %}</td><td>{{ s.clients }}</td><td data-v="{{ s.conns }}">{{ '{:,}'.format(s.conns) }}</td><td>{{ s.where }}</td></tr>{% endfor %}
+</tbody></table></div></div>
+{% endif %}{% endblock %}

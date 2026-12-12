@@ -1,0 +1,16 @@
+{% extends "base.html" %}{% from "_ui.html" import head, alert, cmdbox, steps %}
+{% block title %}Review block rules · MikroTik Intelligence{% endblock %}{% block body %}
+{{ head('Review block rules', 'The selected addresses go into one address list, and the drop rules below use that list. Rules are added disabled.') }}
+{{ steps(2) }}
+{% if err %}{% call alert('danger') %}{{ err }}{% endcall %}{% endif %}
+{% if not items %}{% call alert('info') %}Nothing selected, or the addresses are no longer in the data. <a href="/threats?win={{ win }}">Back</a>{% endcall %}
+{% else %}{% include "_table.html" %}
+<form method="post" action="/threats/preview"><input type="hidden" name="win" value="{{ win }}">{% for m in items %}<input type="hidden" name="ips" value="{{ m.ip }}">{% endfor %}
+<div class="card"><div class="card-h">Address list</div><div class="card-b"><div class="src"><label>Address list name<input type="text" name="list_name" value="{{ lname }}" size="34"></label>
+<small class="muted" style="flex-basis:100%">{{ items | length }} address(es) will be added. Existing entries in the list are kept.</small></div></div></div>
+<h2 class="sec">Rules to add</h2>
+<div class="card"><div class="scroll"><table class="datagrid" data-page="0"><thead><tr><th>Rule</th><th>Comment</th></tr></thead><tbody>
+{% for r in new_rules %}<tr><td>drop in {{ r.chain }} {{ 'from list ' ~ r['src-address-list'] if r['src-address-list'] else 'to list ' ~ r['dst-address-list'] }}</td><td class="w mono">{{ r.comment }}</td></tr>{% endfor %}</tbody></table></div></div>
+{{ cmdbox(commands, 'thr') }}
+<button class="btn">Update preview</button> <button class="btn btn-primary" formaction="/threats/apply">Add to router (disabled)</button> <a class="btn" href="/threats?win={{ win }}">Cancel</a></form>
+{% endif %}{% endblock %}

@@ -1,0 +1,15 @@
+{% extends "base.html" %}{% from "_ui.html" import head, label, empty, ipn %}
+{% block title %}Search · MikroTik Intelligence{% endblock %}{% block body %}
+{{ head('Search', 'Devices by address, MAC, name, vendor or group. For one address you also see its recent traffic and findings.') }}
+{% if not q %}{{ empty('Type an address or a name', 'Use the search box at the top.') }}
+{% elif not res.devices and not res.flows and not res.findings and not res.ip %}{{ empty('Nothing found for "' ~ q ~ '"', 'Try an address such as 192.168.1.10, part of a MAC address, or a device name.') }}
+{% else %}
+{% if res.ip %}<div class="card"><div class="card-h">{{ res.ip }}</div><div class="card-b"><p style="margin:0">{{ ipn(res.ip) }}
+{% if feeds %}<br>{{ label('danger', 'On blocklist') }} {{ feeds | join(', ') }}{% endif %}{% if country %}<br>Country: {{ flag(country) }} {{ country }}{% endif %}</p></div></div>{% endif %}
+{% if res.devices %}<h2 class="sec">Devices ({{ res.devices | length }})</h2><div class="card"><div class="scroll"><table class="datagrid"><thead><tr><th>Address</th><th>MAC</th><th>Name</th><th>Vendor</th><th>Group</th></tr></thead><tbody>
+{% for d in res.devices %}<tr><td><a href="/search?q={{ d[0] }}">{{ d[0] }}</a></td><td class="mono">{{ d[1] }}</td><td>{{ d[4] or d[2] }}</td><td class="w">{{ d[3] }}</td><td>{{ d[5] }}</td></tr>{% endfor %}</tbody></table></div></div>{% endif %}
+{% if res.flows %}<h2 class="sec">Traffic in the last 7 days</h2><div class="card"><div class="scroll"><table class="datagrid"><thead><tr><th>Source</th><th>Destination</th><th>Port</th><th>Proto</th><th>Connections</th><th>Last seen</th></tr></thead><tbody>
+{% for f in res.flows %}<tr><td>{{ ipn(f[0]) }}</td><td>{{ ipn(f[1]) }}</td><td>{{ f[2] }}</td><td>{{ f[3] }}</td><td>{{ f[4] }}</td><td data-v="{{ f[5] }}">{{ f[5] | ago }}</td></tr>{% endfor %}</tbody></table></div></div>{% endif %}
+{% if res.findings %}<h2 class="sec">Findings</h2><div class="card"><div class="scroll"><table class="datagrid"><thead><tr><th>When</th><th>Address</th><th>What happened</th><th>Details</th><th>Status</th></tr></thead><tbody>
+{% for r in res.findings %}<tr><td data-v="{{ r[1] }}">{{ r[1] | ago }}</td><td>{{ r[2] }}</td><td>{{ label('danger' if r[4] == 'High' else 'warning' if r[4] == 'Medium' else 'gray', r[4]) }} {{ kinds[r[3]][0] }}</td><td class="w">{{ r[5] }}</td><td>{{ r[6] }}</td></tr>{% endfor %}</tbody></table></div></div>{% endif %}
+{% endif %}{% endblock %}

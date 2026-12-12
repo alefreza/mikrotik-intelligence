@@ -1,0 +1,64 @@
+{% extends "base.html" %}{% from "_ui.html" import head, alert, label %}
+{% block title %}Notifications · MikroTik Intelligence{% endblock %}{% block body %}
+{{ head('Notifications', 'Get a message when something needs attention, without opening this page. Alerts are sent for new findings of the chosen severity and for new bans on the router.') }}
+{% if err %}{% call alert('danger') %}{{ err }}{% endcall %}{% endif %}{% if msg %}{% call alert('success') %}{{ msg }}{% endcall %}{% endif %}
+{% macro res(ch) %}{% set r = state.get(ch) %}{% if r %}<small class="muted">Last attempt {{ r.ts | ago }}: {{ label('success', 'ok') if r.ok else label('danger', 'failed') }} {{ r.detail }}</small>{% endif %}{% endmacro %}
+{% macro test(ch) %}<button class="btn btn-sm" form="test-{{ ch }}">Send test message</button>{% endmacro %}
+<form method="post" action="/alerts/save" class="f" autocomplete="off">
+<div class="card"><div class="card-h">What to send</div><div class="card-b">
+<label>Send findings of this severity or higher<select name="min_sev">{% for v in ('High', 'Medium', 'Low') %}<option value="{{ v }}" {{ 'selected' if n.min_sev == v }}>{{ v }}{{ ' (recommended)' if v == 'High' }}</option>{% endfor %}</select></label>
+<label class="chk"><input type="checkbox" name="bans" value="1" {{ 'checked' if n.bans }}> <span>Tell me about new bans (addresses the attack-protection rules on the router have just blocked)</span></label>
+<label>Address of this application, for the link in messages (optional)<input type="text" name="base_url" value="{{ n.base_url }}" placeholder="https://mkint.example.org:8000"></label>
+<label>Proxy for Telegram, Slack and webhook (optional)<input type="text" name="proxy" value="{{ n.proxy }}" placeholder="http://127.0.0.1:3128"></label>
+<p class="muted" style="margin:0">Only http and https proxies are supported. Where Telegram is blocked, use a proxy or a Telegram API mirror below. E-mail does not use the proxy.</p>
+</div></div>
+
+<div class="card"><div class="card-h">Telegram {{ label('success', 'on') if n.telegram.enabled else label('gray', 'off') }}</div><div class="card-b">
+<label class="chk"><input type="checkbox" name="tg_enabled" value="1" {{ 'checked' if n.telegram.enabled }}> <span>Send to Telegram</span></label>
+<label>Bot token<input type="password" name="tg_token" placeholder="{{ 'Saved. Leave empty to keep it' if n.telegram.has_token else '123456789:AA… from @BotFather' }}" autocomplete="new-password"></label>
+<label>Chat ID<input type="text" name="tg_chat" value="{{ n.telegram.chat_id }}" placeholder="123456789 or -1001234567890 or @channel"></label>
+<label>API address<input type="text" name="tg_base" value="{{ n.telegram.api_base }}"></label>
+<p class="muted" style="margin:0">Create a bot with @BotFather, press Start in a chat with it (or add it to a group), then open <span class="mono">https://api.telegram.org/bot&lt;token&gt;/getUpdates</span> to read the chat ID.</p>
+{{ test('telegram') }} {{ res('telegram') }}
+</div></div>
+
+<div class="card"><div class="card-h">Slack {{ label('success', 'on') if n.slack.enabled else label('gray', 'off') }}</div><div class="card-b">
+<label class="chk"><input type="checkbox" name="sl_enabled" value="1" {{ 'checked' if n.slack.enabled }}> <span>Send to Slack</span></label>
+<label>Incoming webhook address<input type="password" name="sl_url" placeholder="{{ 'Saved. Leave empty to keep it' if n.slack.has_url else 'https://hooks.slack.com/services/…' }}" autocomplete="new-password" size="48"></label>
+{{ test('slack') }} {{ res('slack') }}
+</div></div>
+
+<div class="card"><div class="card-h">Webhook {{ label('success', 'on') if n.webhook.enabled else label('gray', 'off') }}</div><div class="card-b">
+<label class="chk"><input type="checkbox" name="wh_enabled" value="1" {{ 'checked' if n.webhook.enabled }}> <span>Send JSON to a web address</span></label>
+<label>Address<input type="text" name="wh_url" value="{{ n.webhook.url }}" placeholder="https://example.org/hooks/mkint" size="48"></label>
+<label>Signing secret (optional)<input type="password" name="wh_secret" placeholder="{{ 'Saved. Leave empty to keep it' if n.webhook.has_secret else 'Used to sign each request' }}" autocomplete="new-password"></label>
+{% if n.webhook.has_secret %}<label class="chk"><input type="checkbox" name="wh_secret_clear" value="1"> <span>Remove the saved secret</span></label>{% endif %}
+<p class="muted" style="margin:0">POST with JSON: app, event (findings, bans or test), ts, subject, text and items. With a secret, the header <span class="mono">X-MKINT-Signature: sha256=&lt;HMAC-SHA256 of the body&gt;</span> is added.</p>
+{{ test('webhook') }} {{ res('webhook') }}
+</div></div>
+
+<div class="card"><div class="card-h">E-mail {{ label('success', 'on') if n.email.enabled else label('gray', 'off') }}</div><div class="card-b">
+<label class="chk"><input type="checkbox" name="em_enabled" value="1" {{ 'checked' if n.email.enabled }}> <span>Send e-mail</span></label>
+<div class="fl">
+<label>SMTP server<input type="text" name="em_host" value="{{ n.email.host }}" placeholder="smtp.example.org"></label>
+<label>Port<input type="number" name="em_port" value="{{ n.email.port }}" min="1" max="65535"></label>
+<label>Encryption<select name="em_sec">{% for v, l in (('starttls', 'STARTTLS (587)'), ('ssl', 'SSL/TLS (465)'), ('none', 'None (not recommended)')) %}<option value="{{ v }}" {{ 'selected' if n.email.security == v }}>{{ l }}</option>{% endfor %}</select></label></div>
+<div class="fl">
+<label>User name<input type="text" name="em_user" value="{{ n.email.user }}" autocomplete="off"></label>
+<label>Password<input type="password" name="em_pass" placeholder="{{ 'Saved. Leave empty to keep it' if n.email.has_password else '' }}" autocomplete="new-password"></label></div>
+<div class="fl">
+<label>From<input type="text" name="em_from" value="{{ n.email.sender }}" placeholder="mkint@example.org"></label>
+<label>To (comma separated)<input type="text" name="em_to" value="{{ n.email.to }}" placeholder="admin@example.org"></label></div>
+{{ test('email') }} {{ res('email') }}
+</div></div>
+<button class="btn btn-primary">Save settings</button> <small class="muted">Passwords and tokens are stored in a file only the service user can read, and are never shown again.</small>
+</form>
+{% for ch in ('telegram', 'slack', 'webhook', 'email') %}<form id="test-{{ ch }}" method="post" action="/alerts/test"><input type="hidden" name="channel" value="{{ ch }}"></form>{% endfor %}
+<p class="muted">Use <em>Send test message</em> after saving. Every message is plain text. Several findings found together are sent as one message (the first {{ 12 }} are listed).</p>
+<h2 class="sec">Recent deliveries</h2>
+{% if not rows %}<p class="muted">Nothing has been sent yet.</p>{% else %}
+<div class="card"><div class="scroll"><table class="datagrid" data-sort="off" data-page="0"><thead><tr><th>When</th><th>Channel</th><th>What</th><th>Result</th></tr></thead><tbody>
+{% for r in rows %}<tr><td>{{ r.ts | ago }}</td><td>{{ r.channel }}</td><td>{{ r.event }}</td><td class="w">{{ label('success', 'ok') if r.ok else label('danger', 'failed') }} {{ r.detail }}</td></tr>{% endfor %}
+</tbody></table></div></div>{% endif %}
+{% if st.bans and st.bans.err %}{% call alert('warning') %}Checking the ban lists on the router failed: {{ st.bans.err }}{% endcall %}{% endif %}
+{% endblock %}

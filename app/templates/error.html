@@ -1,0 +1,6 @@
+{% extends "base.html" %}{% from "_ui.html" import head, alert, diagbox %}
+{% block title %}Error · MikroTik Intelligence{% endblock %}{% block body %}
+{{ head('Something went wrong') }}
+{% call alert('danger') %}{{ msg }}{% endcall %}
+{{ diagbox(diag) }}
+<p><a class="btn" href="/setup">Router connection</a></p>{% endblock %}

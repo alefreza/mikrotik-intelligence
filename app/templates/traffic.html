@@ -1,0 +1,7 @@
+{% extends "base.html" %}{% from "_ui.html" import head, empty, ipn %}
+{% block title %}Live traffic · MikroTik Intelligence{% endblock %}{% block body %}
+{{ head('Live traffic', 'The busiest destinations inside your LAN right now: ' ~ total ~ ' connections in the router table.') }}
+{% if not rows %}{{ empty('No connections to private addresses', 'Traffic between devices on the same switch or VLAN never passes through the router, so it does not appear here.') }}{% else %}
+<div class="card"><div class="scroll"><table class="datagrid"><thead><tr><th>Destination</th><th>Port</th><th>Proto</th><th>Connections</th><th>Distinct clients</th></tr></thead><tbody>
+{% for host, port, proto, n, clients in rows %}<tr><td>{{ ipn(host) }}</td><td>{{ port }}</td><td>{{ proto }}</td><td>{{ n }}</td><td>{{ clients }}</td></tr>{% endfor %}
+</tbody></table></div></div>{% endif %}{% endblock %}

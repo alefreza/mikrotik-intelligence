@@ -1,0 +1,19 @@
+{% extends "base.html" %}{% from "_ui.html" import head, alert, cmdbox, steps %}
+{% block title %}Block a feed · MikroTik Intelligence{% endblock %}{% block body %}
+{{ head('Block the whole feed: ' ~ feed, 'Every address in the feed goes into one address list, and the drop rules below use that list. Private and special ranges are always left out. Rules are added disabled.') }}
+{{ steps(2) }}
+{% if err %}{% call alert('danger') %}{{ err }}{% endcall %}{% endif %}
+{% if st.addresses %}{% call alert('warning') %}{{ '{:,}'.format(n) }} ranges covering {{ '{:,}'.format(st.addresses) }} addresses ({{ '%.2f' | format(st.pct) }}% of IPv4). {% if n > 3000 %}Adding this many entries takes a while (roughly {{ (n / 250) | round | int }} seconds): keep the page open. {% endif %}Blocking a whole feed can stop legitimate traffic if the feed is wrong, so check the rules before enabling them.{% endcall %}{% endif %}
+{% include "_table.html" %}
+<form method="post" action="/feeds/preview"><input type="hidden" name="name" value="{{ feed }}">
+<div class="card"><div class="card-h">Options</div><div class="card-b"><div class="src">
+<label>Address list name<input type="text" name="list_name" value="{{ lname }}" size="34"></label>
+<label>Entries expire after<select name="expire"><option value="" {{ 'selected' if not exp }}>Never</option>{% for v, l in (('1d', '1 day'), ('7d', '7 days'), ('30d', '30 days')) %}<option value="{{ v }}" {{ 'selected' if exp == v }}>{{ l }}</option>{% endfor %}</select></label>
+<label style="display:flex;align-items:center;gap:6px;height:30px"><input type="checkbox" name="inbound" value="1" {{ 'checked' if inbound }}> Block inbound</label>
+<label style="display:flex;align-items:center;gap:6px;height:30px"><input type="checkbox" name="outbound" value="1" {{ 'checked' if outbound }}> Block outbound</label>
+<small class="muted" style="flex-basis:100%">Expiry lets the router drop old entries on its own; update the feed and add it again to refresh it.</small></div></div></div>
+<h2 class="sec">Rules to add</h2>
+<div class="card"><div class="scroll"><table class="datagrid" data-page="0"><thead><tr><th>Rule</th><th>Comment</th></tr></thead><tbody>
+{% for r in new_rules %}<tr><td>drop in {{ r.chain }} {{ 'from list ' ~ r['src-address-list'] if r['src-address-list'] else 'to list ' ~ r['dst-address-list'] }}</td><td class="w mono">{{ r.comment }}</td></tr>{% endfor %}</tbody></table></div></div>
+{{ cmdbox(commands, 'feed', 'RouterOS commands for the rules (download the router script on Data sources for the address list)') }}
+<button class="btn">Update preview</button> <button class="btn btn-primary" formaction="/feeds/apply" {{ 'disabled' if err }}>Add to router (disabled)</button> <a class="btn" href="/data">Cancel</a></form>{% endblock %}

@@ -1,0 +1,95 @@
+{% extends "base.html" %}{% from "_ui.html" import head, alert, label, empty %}
+{% block title %}Rule usage · MikroTik Intelligence{% endblock %}{% block body %}
+{{ head('Rule usage', 'Tracks packet counters on firewall filter and NAT rules over time. Shows which rules never hit, which are quiet most of the time, and which hours of day see the least activity. Needs at least two collector snapshots (about 15 minutes apart).') }}
+
+{% if st.err %}{% call alert('warning') %}Last rule snapshot failed: {{ st.err }}{% endcall %}{% endif %}
+{% if data.meta.snaps < data.meta.need %}
+{% call alert('info') %}Collecting rule counters… {{ data.meta.snaps }} snapshot{{ 's' if data.meta.snaps != 1 }} so far; need {{ data.meta.need }} to compare. Snapshots are taken about every {{ (interval / 60) | int }} minutes while the traffic collector is running.{% endcall %}
+{% elif st.ts %}
+<p class="muted" style="margin:-12px 0 16px;font-size:12px">Last snapshot {{ st.ts | ago }} · {{ st.n or 0 }} rules on the router · history kept up to 14 days</p>
+{% endif %}
+
+<form class="fl" method="get" action="/rule-usage">
+<label>Window<select name="win">{% for v, l in wins %}<option value="{{ v }}" {{ 'selected' if win == v }}>{{ l }}</option>{% endfor %}</select></label>
+<label>Kind<select name="kind">{% for v, l in kinds %}<option value="{{ v }}" {{ 'selected' if kind == v }}>{{ l }}</option>{% endfor %}</select></label>
+<label>Show<select name="show">{% for v, l in shows %}<option value="{{ v }}" {{ 'selected' if show == v }}>{{ l }}</option>{% endfor %}</select></label>
+<button class="btn btn-sm" type="submit">Apply</button>
+</form>
+
+{% if data.meta.snaps >= data.meta.need %}
+<h2 class="sec">Quiet hours of day</h2>
+<div class="card"><div class="card-b">
+<p class="muted" style="margin:0 0 14px;font-size:13px">Share of rule intervals in each hour that saw <strong>zero</strong> new packets. High bars mean that hour is often idle across the rules you are watching. Useful for deciding when a rule might safely be tightened or removed.</p>
+<div class="hour-grid" aria-label="Quiet percentage by hour of day">
+{% for h in data.hours %}
+<div class="hour-cell" title="{{ '%02d:00'|format(h.h) }} — {{ h.pct }}% quiet ({{ h.quiet }}/{{ h.samples }} intervals)">
+  <div class="hour-bar-wrap"><div class="hour-bar {{ 'hot' if h.pct >= 80 else 'warm' if h.pct >= 50 else '' }}" style="height:{{ [h.pct, 4] | max if h.samples else 0 }}%"></div></div>
+  <span class="hour-lab">{{ '%02d'|format(h.h) }}</span>
+</div>
+{% endfor %}
+</div>
+<div class="legend" style="margin-top:12px">
+  <span><b style="background:var(--act)"></b> Active (&lt;50% quiet)</span>
+  <span><b style="background:var(--warn)"></b> Mostly quiet (50–79%)</span>
+  <span><b style="background:var(--bad)"></b> Very quiet (≥80%)</span>
+</div>
+</div></div>
+{% endif %}
+
+<h2 class="sec">Rules by usage</h2>
+{% if not data.rules %}
+{{ empty('No rule data yet', 'Wait for two consecutive snapshots while the collector is running, or widen the time window. Disabled rules are included so you can see whether they would have been hit.') }}
+{% else %}
+<div class="card"><div class="scroll"><table class="datagrid" data-sort="off">
+<thead><tr>
+  <th>Status</th>
+  <th>Kind</th>
+  <th>Chain</th>
+  <th>Action</th>
+  <th>Match</th>
+  <th>Comment</th>
+  <th>Hits</th>
+  <th>Quiet</th>
+  <th>Quiet hours</th>
+  <th>Last hit</th>
+</tr></thead>
+<tbody>
+{% for r in data.rules %}
+<tr class="{{ 'off' if r.disabled }}">
+  <td>{% if r.status == 'unused' %}{{ label('danger', 'unused') }}{% elif r.status == 'low' %}{{ label('warning', 'low') }}{% else %}{{ label('success', 'active') }}{% endif %}{% if r.disabled %} {{ label('gray', 'disabled') }}{% endif %}</td>
+  <td>{{ r.kind }}</td>
+  <td><code>{{ r.chain or '—' }}</code></td>
+  <td>{{ r.action or '—' }}</td>
+  <td class="w" style="min-width:160px">
+    {% if r.proto %}<span class="muted">{{ r.proto }}</span> {% endif %}
+    {% if r.src %}src {{ r.src }} {% endif %}
+    {% if r.dst %}dst {{ r.dst }} {% endif %}
+    {% if r.sport %}sport {{ r.sport }} {% endif %}
+    {% if r.dport %}dport {{ r.dport }}{% endif %}
+    {% if not (r.proto or r.src or r.dst or r.sport or r.dport) %}<span class="muted">any</span>{% endif %}
+  </td>
+  <td class="w" style="min-width:140px">{{ r.comment or '—' }}</td>
+  <td data-v="{{ r.hits }}">{{ '{:,}'.format(r.hits) }}</td>
+  <td data-v="{{ r.quiet_pct }}">{{ r.quiet_pct }}% <small class="muted">({{ r.quiet_intervals }}/{{ r.intervals }})</small></td>
+  <td>{% if r.quiet_hours %}{% for h in r.quiet_hours %}<span class="hour-pill" title="Never hit during {{ '%02d:00'|format(h) }}">{{ '%02d'|format(h) }}</span>{% endfor %}{% else %}<span class="muted">—</span>{% endif %}</td>
+  <td>{% if r.last_hit %}{{ r.last_hit | dt }}{% else %}<span class="muted">never</span>{% endif %}</td>
+</tr>
+{% endfor %}
+</tbody>
+</table></div>
+<div class="dg-foot muted">{{ data.meta.rules }} rule{{ 's' if data.meta.rules != 1 }} shown · {{ data.meta.tracked }} tracked · {{ data.meta.snaps }} snapshots in window</div>
+</div>
+{% endif %}
+
+<style>
+.hour-grid{display:grid;grid-template-columns:repeat(24,1fr);gap:4px;align-items:end;height:120px}
+.hour-cell{display:flex;flex-direction:column;align-items:center;height:100%;justify-content:flex-end;gap:4px}
+.hour-bar-wrap{flex:1;width:100%;display:flex;align-items:flex-end;min-height:0}
+.hour-bar{width:100%;min-height:2px;background:var(--act);border-radius:3px 3px 0 0;transition:height .2s}
+.hour-bar.warm{background:var(--warn)}
+.hour-bar.hot{background:var(--bad)}
+.hour-lab{font-size:10px;color:var(--mut);font-variant-numeric:tabular-nums}
+.hour-pill{display:inline-block;padding:1px 5px;margin:1px;border-radius:4px;background:var(--line);font-size:11px;font-variant-numeric:tabular-nums;color:var(--mut)}
+@media(max-width:700px){.hour-lab{font-size:0}.hour-lab:nth-child(1),.hour-cell:nth-child(1) .hour-lab,.hour-cell:nth-child(6) .hour-lab,.hour-cell:nth-child(12) .hour-lab,.hour-cell:nth-child(18) .hour-lab,.hour-cell:nth-child(24) .hour-lab{font-size:10px}}
+</style>
+{% endblock %}
