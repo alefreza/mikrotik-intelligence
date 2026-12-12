@@ -1,0 +1,53 @@
+# key: ports that identify the service (single port/proto only)
+# groups: name -> "ports/proto[,proto]"  (one firewall rule + comment per group per proto)
+active_directory:
+  title: Active Directory / Domain Controller
+  key: [88/tcp, 389/tcp, 445/tcp]
+  groups:
+    DNS: 53/tcp,udp
+    Kerberos: 88/tcp,udp
+    NTP: 123/udp
+    RPC-EPM: 135/tcp
+    NetBIOS-UDP: 137-138/udp
+    NetBIOS-TCP: 139/tcp
+    LDAP: 389/tcp,udp
+    SMB: 445/tcp
+    Kpasswd: 464/tcp,udp
+    LDAPS: 636/tcp
+    Global-Catalog: 3268-3269/tcp
+    AD-Web-Services: 9389/tcp
+    RPC-dynamic: 49152-65535/tcp
+
+file_share:
+  title: File server
+  key: [445/tcp]
+  groups:
+    SMB: 445/tcp
+    NetBIOS-TCP: 139/tcp
+    NetBIOS-UDP: 137-138/udp
+    NFS: 2049/tcp,udp
+    FTP: 21/tcp
+    rsync: 873/tcp
+
+voip_sip:
+  title: VoIP (SIP / RTP)
+  key: [5060/udp]
+  groups:
+    SIP: 5060/tcp,udp
+    SIP-TLS: 5061/tcp
+    RTP: 10000-20000/udp   # adjust to your PBX range
+    IAX2: 4569/udp
+
+rdp:
+  title: Remote Desktop
+  key: [3389/tcp]
+  groups:
+    RDP: 3389/tcp,udp
+
+printing:
+  title: Print server
+  key: [9100/tcp]
+  groups:
+    JetDirect: 9100/tcp
+    IPP: 631/tcp
+    LPD: 515/tcp
